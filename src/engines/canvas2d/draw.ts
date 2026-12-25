@@ -12,6 +12,18 @@ import {
   type Viewport2D,
 } from './coordinate';
 
+/**
+ * Unified math-friendly Canvas2D font stack supporting Greek letters (θ, α, φ, π)
+ * and geometry symbols (∠, △, ⊥) without kerning gaps or baseline drift.
+ */
+export function MATH_CANVAS_FONT(
+  size = 12,
+  style: 'normal' | 'italic' | 'bold' = 'normal',
+): string {
+  const prefix = style === 'bold' ? '700 ' : style === 'italic' ? 'italic 600 ' : '600 ';
+  return `${prefix}${size}px "KaTeX_Main", "KaTeX_Math", "Cambria Math", "Segoe UI", system-ui, sans-serif`;
+}
+
 export interface CanvasTheme {
   isDark: boolean;
   background: string;

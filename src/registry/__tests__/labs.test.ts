@@ -37,12 +37,19 @@ const EXPECTED_PHASE4_IDS = [
   'complex-euler-plane',
 ] as const;
 
+const EXPECTED_PHASE5_IDS = [
+  'triangle-centers-euler-line',
+  'circle-theorems-lab',
+  'moving-point-locus-extrema',
+  'geometric-transforms-models',
+] as const;
+
 describe('lab registry', () => {
-  it('contains valid unique metadata for all 17 labs across Phase 1-4', () => {
+  it('contains valid unique metadata for all 21 labs across Phase 1-5', () => {
     const result = validateLabRegistry(LAB_METADATA);
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
-    expect(LAB_METADATA).toHaveLength(17);
+    expect(LAB_METADATA).toHaveLength(21);
 
     const ids = LAB_METADATA.map((lab) => lab.id);
     for (const id of [
@@ -50,6 +57,7 @@ describe('lab registry', () => {
       ...EXPECTED_PHASE2_IDS,
       ...EXPECTED_PHASE3_IDS,
       ...EXPECTED_PHASE4_IDS,
+      ...EXPECTED_PHASE5_IDS,
     ]) {
       expect(ids).toContain(id);
     }
@@ -81,11 +89,26 @@ describe('lab registry', () => {
     expect(result.errors.length).toBeGreaterThanOrEqual(4);
   });
 
-  it('filters labs by keyword and category accurately across all 4 phases', () => {
-    expect(filterLabs(LAB_METADATA, '', '全部')).toHaveLength(17);
+  it('filters labs by keyword and category accurately across all 5 phases', () => {
+    expect(filterLabs(LAB_METADATA, '', '全部')).toHaveLength(21);
     expect(filterLabs(LAB_METADATA, '', '初高中基础')).toHaveLength(5);
+    expect(filterLabs(LAB_METADATA, '', '平面几何')).toHaveLength(4);
     expect(filterLabs(LAB_METADATA, '', '大学微积分')).toHaveLength(8);
     expect(filterLabs(LAB_METADATA, '', '线性代数')).toHaveLength(4);
+
+    // Phase 5 keyword search
+    expect(filterLabs(LAB_METADATA, '欧拉线', '全部').map((l) => l.id)).toEqual([
+      'triangle-centers-euler-line',
+    ]);
+    expect(filterLabs(LAB_METADATA, '托勒密', '全部').map((l) => l.id)).toEqual([
+      'circle-theorems-lab',
+    ]);
+    expect(filterLabs(LAB_METADATA, '瓜豆', '全部').map((l) => l.id)).toEqual([
+      'moving-point-locus-extrema',
+    ]);
+    expect(filterLabs(LAB_METADATA, '手拉手', '全部').map((l) => l.id)).toEqual([
+      'geometric-transforms-models',
+    ]);
 
     // Phase 4 keyword search
     expect(filterLabs(LAB_METADATA, '夹逼', '全部').map((l) => l.id)).toEqual([
@@ -141,6 +164,7 @@ describe('lab registry', () => {
     expect(groups.map((g) => g.category)).toEqual([...LAB_CATEGORIES]);
     expect(groups.map((g) => [g.category, g.items.length])).toEqual([
       ['初高中基础', 5],
+      ['平面几何', 4],
       ['大学微积分', 8],
       ['线性代数', 4],
     ]);

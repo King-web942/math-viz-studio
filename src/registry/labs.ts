@@ -1,10 +1,11 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 
-export type LabCategory = '初高中基础' | '大学微积分' | '线性代数';
+export type LabCategory = '初高中基础' | '平面几何' | '大学微积分' | '线性代数';
 export type LabEngine = '2d' | '3d';
 
 export const LAB_CATEGORIES: readonly LabCategory[] = [
   '初高中基础',
+  '平面几何',
   '大学微积分',
   '线性代数',
 ];
@@ -177,6 +178,42 @@ export const LAB_METADATA: readonly LabMetadata[] = [
     engine: '2d',
     phase: 4,
   },
+  {
+    id: 'triangle-centers-euler-line',
+    title: '三角形四心、欧拉线与解三角形',
+    category: '平面几何',
+    tags: ['四心', '欧拉线', '九点圆', '正余弦定理'],
+    summary: '拖拽顶点叠加外心、重心、垂心、内心与九点圆，实时验证欧拉线 GH=2GO 及正余弦定理。',
+    engine: '2d',
+    phase: 5,
+  },
+  {
+    id: 'circle-theorems-lab',
+    title: '圆的性质、定理群与四点共圆',
+    category: '平面几何',
+    tags: ['圆周角', '弦切角', '圆幂定理', '托勒密'],
+    summary: '涵盖圆周角圆心角、弦切角切线长、相交弦/割线/切割线圆幂守恒及自动防自交的托勒密定理验证。',
+    engine: '2d',
+    phase: 5,
+  },
+  {
+    id: 'moving-point-locus-extrema',
+    title: '经典动点、最值、轨迹与极化恒等式',
+    category: '平面几何',
+    tags: ['将军饮马', '阿波罗尼斯圆', '瓜豆原理', '极化恒等式'],
+    summary: '交互式轨迹留痕演示将军饮马对称最值、阿氏圆与 k=1 退化中垂线、瓜豆旋转位似及极化恒等式。',
+    engine: '2d',
+    phase: 5,
+  },
+  {
+    id: 'geometric-transforms-models',
+    title: '几何变换、全等相似与经典辅助线模型',
+    category: '平面几何',
+    tags: ['几何变换', '手拉手', '半角模型', '一线三垂直'],
+    summary: '连续动画演绎平移/旋转/轴对称/位似，以及手拉手、半角旋转拼接与 K 字型相似经典模型。',
+    engine: '2d',
+    phase: 5,
+  },
 ];
 
 export const LABS: readonly LabDefinition[] = [
@@ -247,6 +284,22 @@ export const LABS: readonly LabDefinition[] = [
   {
     ...LAB_METADATA[16],
     component: lazy(() => import('../labs/ComplexEulerLab')),
+  },
+  {
+    ...LAB_METADATA[17],
+    component: lazy(() => import('../labs/TriangleCentersLab')),
+  },
+  {
+    ...LAB_METADATA[18],
+    component: lazy(() => import('../labs/CircleTheoremsLab')),
+  },
+  {
+    ...LAB_METADATA[19],
+    component: lazy(() => import('../labs/MovingPointLocusLab')),
+  },
+  {
+    ...LAB_METADATA[20],
+    component: lazy(() => import('../labs/GeometricTransformsLab')),
   },
 ];
 

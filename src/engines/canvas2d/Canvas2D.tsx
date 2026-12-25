@@ -51,6 +51,8 @@ export interface Canvas2DProps {
   onCustomPointerUp?: () => void;
   /** Optional non-dragging hover listener (receives null on pointer leave). */
   onPointerHover?: (info: Canvas2DPointerContext | null) => void;
+  /** Optional custom CSS cursor override (e.g., 'grab' when hovering a draggable geometric handle). */
+  canvasCursor?: string;
   onReset?: () => void;
   testId?: string;
 }
@@ -77,6 +79,7 @@ export function Canvas2D({
   onCustomPointerMove,
   onCustomPointerUp,
   onPointerHover,
+  canvasCursor,
   onReset,
   testId,
 }: Canvas2DProps) {
@@ -302,6 +305,7 @@ export function Canvas2D({
     >
       <canvas
         ref={canvasRef}
+        style={canvasCursor ? { cursor: canvasCursor } : undefined}
         className={`block h-full w-full touch-none ${
           allowPanZoom ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
         }`}
