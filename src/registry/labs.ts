@@ -1,0 +1,264 @@
+import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+
+export type LabCategory = '初高中基础' | '大学微积分' | '线性代数';
+export type LabEngine = '2d' | '3d';
+
+export const LAB_CATEGORIES: readonly LabCategory[] = [
+  '初高中基础',
+  '大学微积分',
+  '线性代数',
+];
+
+export interface LabMetadata {
+  id: string;
+  title: string;
+  category: LabCategory;
+  tags: readonly string[];
+  summary: string;
+  engine: LabEngine;
+  phase: number;
+}
+
+export interface LabDefinition extends LabMetadata {
+  component: LazyExoticComponent<ComponentType>;
+}
+
+export const LAB_METADATA: readonly LabMetadata[] = [
+  {
+    id: 'trig-unit-circle',
+    title: '三角函数与单位圆联动',
+    category: '初高中基础',
+    tags: ['三角函数', '单位圆', '波形演化', '相位'],
+    summary: '联动展示单位圆上的正弦、余弦、正切线段与右侧波动曲线同步描点，自由调节振幅、频率与初相。',
+    engine: '2d',
+    phase: 1,
+  },
+  {
+    id: 'conic-eccentricity',
+    title: '圆锥曲线统一定义与离心率演化',
+    category: '初高中基础',
+    tags: ['圆锥曲线', '离心率', '焦点', '准线', '渐近线'],
+    summary: '以单一离心率滑块连续演化圆、椭圆、抛物线与双曲线，实时标注焦点、准线与渐近线并验证 |PF|/|PH|=e。',
+    engine: '2d',
+    phase: 1,
+  },
+  {
+    id: 'solid-cross-section-3d',
+    title: '立体几何 3D 截面实验',
+    category: '初高中基础',
+    tags: ['立体几何', 'Three.js', '截面', '圆锥截线'],
+    summary: '在三维空间中自由旋转与平移切割平面，观察正方体、圆柱与圆锥的真实截面形状与面积变化。',
+    engine: '3d',
+    phase: 1,
+  },
+  {
+    id: 'derivative-secant-tangent',
+    title: '导数、割线与切线动态逼近',
+    category: '大学微积分',
+    tags: ['导数', '极限', '割线', '切线', '导函数'],
+    summary: '拖动基准点与增量 Δx → 0，直观观察割线斜率收敛至切线斜率，并与下方导函数图像实时同步。',
+    engine: '2d',
+    phase: 1,
+  },
+  {
+    id: 'ivt-bisection',
+    title: '介值定理与零点二分逼近',
+    category: '大学微积分',
+    tags: ['介值定理', '二分法', '零点存在', '间断反例'],
+    summary: '交互拖动区间端点与水平目标线，逐步演示二分法收缩过程，并通过跳跃间断反例验证连续性前提。',
+    engine: '2d',
+    phase: 2,
+  },
+  {
+    id: 'riemann-ftc',
+    title: '黎曼和、定积分与微积分基本定理',
+    category: '大学微积分',
+    tags: ['黎曼和', '定积分', '微积分基本定理', '原函数'],
+    summary: '对比左/右/中点矩形与梯形法则对定积分的逼近误差，并与下方积分上限函数同步验证 FTC。',
+    engine: '2d',
+    phase: 2,
+  },
+  {
+    id: 'improper-integral-sub',
+    title: '反常积分与换元变换对照视图',
+    category: '大学微积分',
+    tags: ['反常积分', 'p积分', '换元积分', '雅可比'],
+    summary: '动态验证 p-积分在无穷限与原点奇性处的收敛临界性，并双视图对照换元前后条带面积守恒。',
+    engine: '2d',
+    phase: 2,
+  },
+  {
+    id: 'taylor-fourier-series',
+    title: '泰勒级数与傅里叶级数逼近',
+    category: '大学微积分',
+    tags: ['泰勒级数', '傅里叶级数', '收敛半径', '吉布斯现象'],
+    summary: '调节阶数观察泰勒多项式在收敛半径内的贴合边界，以及旋转本轮链合成周期波形与吉布斯过冲。',
+    engine: '2d',
+    phase: 2,
+  },
+  {
+    id: 'multivariate-surface-3d',
+    title: '多元函数 3D 曲面、偏导数与梯度场',
+    category: '大学微积分',
+    tags: ['多元函数', '偏导数', '梯度场', '切平面', '等高线'],
+    summary: '在三维曲面与底部等高线投影间联动探索方向切片、切平面、法向量与始终正交于等高线的梯度方向。',
+    engine: '3d',
+    phase: 2,
+  },
+  {
+    id: 'linear-transform',
+    title: '2D/3D 线性变换与行列式几何意义',
+    category: '线性代数',
+    tags: ['线性变换', '行列式', '基向量', '面积缩放', '3D变换'],
+    summary: '支持 2D/3D 双引擎切换与矩阵元素直编，动画展示网格形变、基向量映射、定向反转与空间降维。',
+    engine: '3d',
+    phase: 3,
+  },
+  {
+    id: 'nullspace-linear-system',
+    title: '齐次线性方程组与解空间结构',
+    category: '线性代数',
+    tags: ['线性方程组', '零空间', 'RREF', '基础解系', '秩零度'],
+    summary: '同步呈现 3×3 齐次方程组约束平面交集与实时行最简形化简，自由调节系数在解空间内合成解向量。',
+    engine: '3d',
+    phase: 3,
+  },
+  {
+    id: 'eigen-power-iteration',
+    title: '特征值、特征向量与矩阵幂迭代',
+    category: '线性代数',
+    tags: ['特征值', '特征向量', '幂迭代', '复特征螺旋'],
+    summary: '直观分辨实特征轴上的纯伸缩不变性、复特征值旋转螺线轨迹，并单步演示幂迭代向主特征向量收敛。',
+    engine: '2d',
+    phase: 3,
+  },
+  {
+    id: 'svd-geometry',
+    title: '奇异值分解 (SVD) 三步几何过程',
+    category: '线性代数',
+    tags: ['奇异值分解', 'SVD', '椭圆映射', '低秩近似'],
+    summary: '分三步拆解 Vᵀ 旋转、Σ 轴向缩放与 U 正交映射的几何过程，观察单位圆变为椭圆及秩-1 压缩退化。',
+    engine: '2d',
+    phase: 3,
+  },
+];
+
+export const LABS: readonly LabDefinition[] = [
+  {
+    ...LAB_METADATA[0],
+    component: lazy(() => import('../labs/TrigUnitCircleLab')),
+  },
+  {
+    ...LAB_METADATA[1],
+    component: lazy(() => import('../labs/ConicEccentricityLab')),
+  },
+  {
+    ...LAB_METADATA[2],
+    component: lazy(() => import('../labs/SolidCrossSectionLab')),
+  },
+  {
+    ...LAB_METADATA[3],
+    component: lazy(() => import('../labs/DerivativeLab')),
+  },
+  {
+    ...LAB_METADATA[4],
+    component: lazy(() => import('../labs/IvtBisectionLab')),
+  },
+  {
+    ...LAB_METADATA[5],
+    component: lazy(() => import('../labs/RiemannFtcLab')),
+  },
+  {
+    ...LAB_METADATA[6],
+    component: lazy(() => import('../labs/ImproperIntegralLab')),
+  },
+  {
+    ...LAB_METADATA[7],
+    component: lazy(() => import('../labs/TaylorFourierLab')),
+  },
+  {
+    ...LAB_METADATA[8],
+    component: lazy(() => import('../labs/MultivariateSurfaceLab')),
+  },
+  {
+    ...LAB_METADATA[9],
+    component: lazy(() => import('../labs/LinearTransformLab')),
+  },
+  {
+    ...LAB_METADATA[10],
+    component: lazy(() => import('../labs/NullspaceSystemLab')),
+  },
+  {
+    ...LAB_METADATA[11],
+    component: lazy(() => import('../labs/EigenPowerLab')),
+  },
+  {
+    ...LAB_METADATA[12],
+    component: lazy(() => import('../labs/SvdGeometryLab')),
+  },
+];
+
+export function filterLabs<T extends LabMetadata>(
+  labs: readonly T[],
+  query: string,
+  category: LabCategory | '全部',
+): T[] {
+  const normalizedQuery = query.trim().toLowerCase();
+  return labs.filter((lab) => {
+    if (category !== '全部' && lab.category !== category) return false;
+    if (!normalizedQuery) return true;
+    const haystack = [lab.title, lab.category, lab.summary, ...lab.tags]
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(normalizedQuery);
+  });
+}
+
+export function groupLabsByCategory<T extends LabMetadata>(
+  labs: readonly T[],
+): Array<{ category: LabCategory; items: T[] }> {
+  const groups: Array<{ category: LabCategory; items: T[] }> = [];
+  for (const category of LAB_CATEGORIES) {
+    const items = labs.filter((lab) => lab.category === category);
+    if (items.length > 0) {
+      groups.push({ category, items });
+    }
+  }
+  return groups;
+}
+
+export function findLabById<T extends LabMetadata>(
+  labs: readonly T[],
+  id: string | null | undefined,
+): T | undefined {
+  if (!id) return undefined;
+  return labs.find((lab) => lab.id === id);
+}
+
+export function validateLabRegistry(labs: readonly LabMetadata[]): {
+  valid: boolean;
+  errors: string[];
+} {
+  const errors: string[] = [];
+  const seen = new Set<string>();
+
+  for (const lab of labs) {
+    if (!lab.id.trim()) {
+      errors.push('存在空的实验 ID');
+    } else if (seen.has(lab.id)) {
+      errors.push(`重复的实验 ID: ${lab.id}`);
+    } else {
+      seen.add(lab.id);
+    }
+
+    if (!lab.title.trim()) errors.push(`实验 ${lab.id} 缺少中文标题`);
+    if (!LAB_CATEGORIES.includes(lab.category)) {
+      errors.push(`实验 ${lab.id} 使用了未知学段: ${lab.category}`);
+    }
+    if (lab.tags.length === 0) errors.push(`实验 ${lab.id} 缺少知识点标签`);
+    if (!lab.summary.trim()) errors.push(`实验 ${lab.id} 缺少简介`);
+    if (lab.phase < 1) errors.push(`实验 ${lab.id} phase 编号非法`);
+  }
+
+  return { valid: errors.length === 0, errors };
+}

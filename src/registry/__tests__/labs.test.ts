@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import {
+  LAB_CATEGORIES,
+  LAB_METADATA,
+  filterLabs,
+  findLabById,
+  groupLabsByCategory,
+  validateLabRegistry,
+} from '../labs';
+
+const EXPECTED_PHASE1_IDS = [
+  'trig-unit-circle',
+  'conic-eccentricity',
+  'solid-cross-section-3d',
+  'derivative-secant-tangent',
+] as const;
+
+const EXPECTED_PHASE2_IDS = [
+  'ivt-bisection',
+  'riemann-ftc',
+  'improper-integral-sub',
+  'taylor-fourier-series',
+  'multivariate-surface-3d',
+] as const;
+
+const EXPECTED_PHASE3_IDS = [
+  'linear-transform',
+  'nullspace-linear-system',
+  'eigen-power-iteration',
+  'svd-geometry',
+] as const;
+
+describe('lab registry', () => {
+  it('contains valid unique metadata for all 13 labs across Phase 1-3', () => {
+    const result = validateLabRegistry(LAB_METADATA);
+    expect(result.valid).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(LAB_METADATA).toHaveLength(13);
+
+    const ids = LAB_METADATA.map((lab) => lab.id);
+    for (const id of [...EXPECTED_PHASE1_IDS, ...EXPECTED_PHASE2_IDS, ...EXPECTED_PHASE3_IDS]) {
+      expect(ids).toContain(id);
+    }
+  });
+
+  it('rejects duplicate IDs and empty fields', () => {
+    const bad = [
+      {
+        id: 'dup',
+        title: 'A',
+        category: '初高中基础' as const,
+        tags: ['t'],
+        summary: 's',
+        engine: '2d' as const,
+        phase: 1,
+      },
+      {
+        id: 'dup',
+        title: '',
+        category: '初高中基础' as const,
+        tags: [],
+        summary: '',
+        engine: '2d' as const,
+        phase: 0,
+      },
+    ];
+    const result = validateLabRegistry(bad);
+    expect(result.valid).toBe(false);
+    expect(result.errors.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('filters labs by keyword and category accurately across all 3 phases', () => {
+    expect(filterLabs(LAB_METADATA, '', '全部')).toHaveLength(13);
+    expect(filterLabs(LAB_METADATA, '', '初高中基础')).toHaveLength(3);
+    expect(filterLabs(LAB_METADATA, '', '大学微积分')).toHaveLength(6);
+    expect(filterLabs(LAB_METADATA, '', '线性代数')).toHaveLength(4);
+
+    // Phase 1 keyword search
+    expect(filterLabs(LAB_METADATA, '离心率', '全部').map((l) => l.id)).toEqual([
+      'conic-eccentricity',
+    ]);
+    expect(filterLabs(LAB_METADATA, 'Three.js', '全部').map((l) => l.id)).toEqual([
+      'solid-cross-section-3d',
+    ]);
+
+    // Phase 2 keyword search
+    expect(filterLabs(LAB_METADATA, '二分', '全部').map((l) => l.id)).toEqual([
+      'ivt-bisection',
+    ]);
+    expect(filterLabs(LAB_METADATA, '傅里叶', '全部').map((l) => l.id)).toEqual([
+      'taylor-fourier-series',
+    ]);
+    expect(filterLabs(LAB_METADATA, '梯度', '全部').map((l) => l.id)).toEqual([
+      'multivariate-surface-3d',
+    ]);
+
+    // Phase 3 keyword search
+    expect(filterLabs(LAB_METADATA, '奇异值', '全部').map((l) => l.id)).toEqual([
+      'svd-geometry',
+    ]);
+    expect(filterLabs(LAB_METADATA, '特征值', '全部').map((l) => l.id)).toEqual([
+      'eigen-power-iteration',
+    ]);
+    expect(filterLabs(LAB_METADATA, '零空间', '全部').map((l) => l.id)).toEqual([
+      'nullspace-linear-system',
+    ]);
+    expect(filterLabs(LAB_METADATA, '行列式', '全部').map((l) => l.id)).toEqual([
+      'linear-transform',
+    ]);
+  });
+
+  it('groups labs in declared category order with expected counts', () => {
+    const groups = groupLabsByCategory(LAB_METADATA);
+    expect(groups.map((g) => g.category)).toEqual([...LAB_CATEGORIES]);
+    expect(groups.map((g) => [g.category, g.items.length])).toEqual([
+      ['初高中基础', 3],
+      ['大学微积分', 6],
+      ['线性代数', 4],
+    ]);
+  });
+
+  it('finds labs by id safely', () => {
+    expect(findLabById(LAB_METADATA, 'trig-unit-circle')?.title).toContain('三角函数');
+    expect(findLabById(LAB_METADATA, 'svd-geometry')?.title).toContain('奇异值分解');
+    expect(findLabById(LAB_METADATA, 'missing-id')).toBeUndefined();
+    expect(findLabById(LAB_METADATA, null)).toBeUndefined();
+  });
+});
