@@ -7,6 +7,7 @@ import { SliderControl } from '../components/SliderControl';
 import { useTheme } from '../context/ThemeContext';
 import { Scene3D, type Scene3DContext } from '../engines/scene3d/Scene3D';
 import { disposeObject3D } from '../engines/scene3d/dispose';
+import { degToRad, formatDegAndRadLatex, radToDeg } from '../math/angleFormat';
 import {
   CONE_HEIGHT,
   CONE_RADIUS,
@@ -369,6 +370,13 @@ export default function SolidCrossSectionLab() {
             max={360}
             step={1}
             valueLabel={`${azimuth.toFixed(0)}°`}
+            onCommitPiRad={(rad) => setAzimuth(Math.max(0, Math.min(360, radToDeg(rad))))}
+            valueExtra={
+              <MathFormula
+                latex={formatDegAndRadLatex(degToRad(azimuth), { degDecimals: 0 })}
+                className="text-[11px]"
+              />
+            }
             accentColor="#2563eb"
             minLabel="0°"
             maxLabel="360°"
@@ -384,6 +392,13 @@ export default function SolidCrossSectionLab() {
             max={180}
             step={0.5}
             valueLabel={`${tilt.toFixed(1)}°`}
+            onCommitPiRad={(rad) => setTilt(Math.max(0, Math.min(180, radToDeg(rad))))}
+            valueExtra={
+              <MathFormula
+                latex={formatDegAndRadLatex(degToRad(tilt), { degDecimals: 1 })}
+                className="text-[11px]"
+              />
+            }
             accentColor="#e11d48"
             minLabel="0°(水平)"
             maxLabel="180°"

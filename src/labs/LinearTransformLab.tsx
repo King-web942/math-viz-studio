@@ -875,7 +875,24 @@ export default function LinearTransformLab() {
                   ? '空间降维警告'
                   : '可逆保定向'}
             </div>
-            <div className="mt-0.5 text-[11px]">{targetClassification.label}</div>
+            <div className="mt-0.5 text-[11px]">
+              {targetClassification.label}
+              {((mode === '2d' &&
+                Math.abs(matrix2[0][0] - Math.SQRT1_2) < 1e-2 &&
+                Math.abs(matrix2[0][1] + Math.SQRT1_2) < 1e-2 &&
+                Math.abs(matrix2[1][0] - Math.SQRT1_2) < 1e-2 &&
+                Math.abs(matrix2[1][1] - Math.SQRT1_2) < 1e-2) ||
+                (mode === '3d' &&
+                  Math.abs(matrix3[0][0] - Math.SQRT1_2) < 1e-2 &&
+                  Math.abs(matrix3[0][1] + Math.SQRT1_2) < 1e-2 &&
+                  Math.abs(matrix3[1][0] - Math.SQRT1_2) < 1e-2 &&
+                  Math.abs(matrix3[1][1] - Math.SQRT1_2) < 1e-2 &&
+                  Math.abs(matrix3[2][2] - 1) < 1e-2)) && (
+                <span className="ml-1.5 inline-flex items-center">
+                  （旋转角 <MathFormula latex="45^\circ = \frac{\pi}{4}" className="text-[11px]" />）
+                </span>
+              )}
+            </div>
           </div>
         </>
       }

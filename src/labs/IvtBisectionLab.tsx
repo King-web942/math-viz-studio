@@ -4,14 +4,18 @@ import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
 import { useTheme } from '../context/ThemeContext';
+import { formatRadianBoundLatex } from '../math/angleFormat';
 import { Canvas2D, type Canvas2DPointerContext } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, type Viewport2D } from '../engines/canvas2d/coordinate';
 import type { DrawHelpers } from '../engines/canvas2d/draw';
+import { AutoParamSliders, FormulaInput, useAutoParams } from '../components/FormulaInput';
 import {
   IVT_FUNCTIONS,
   computeBisection,
   getIvtFunction,
+  type IvtFunction,
 } from '../math/bisection';
+import { parseExpression } from '../math/expression';
 
 const DEFAULT_VIEWPORT: Viewport2D = {
   centerX: 0,
@@ -41,7 +45,39 @@ function clampInterval(
 export default function IvtBisectionLab() {
   const { isDark } = useTheme();
   const [fnId, setFnId] = useState<string>('cubic');
-  const fn = useMemo(() => getIvtFunction(fnId), [fnId]);
+  const [customExpr, setCustomExpr] = useState<string>('a*x^3 - x - 0.5');
+  const parsedCustom = useMemo(
+    () => parseExpression(customExpr, { variables: ['x'] }),
+    [customExpr],
+  );
+  const autoParams = useAutoParams(
+    parsedCustom.ok ? parsedCustom.expr.params : [],
+    parsedCustom.ok && fnId === 'custom',
+  );
+  const activeParamValues = autoParams.values;
+
+  const fn: IvtFunction = useMemo(() => {
+    if (fnId !== 'custom') return getIvtFunction(fnId);
+    const compiled = parsedCustom.ok ? parsedCustom.expr : null;
+    return {
+      id: 'custom',
+      name: '自定义 f(x)',
+      isContinuous: true,
+      paramLabel: '默认缩放（由下方参数滑块控制）',
+      paramSymbol: 'p',
+      paramRange: [1, 1],
+      paramStep: 1,
+      defaultParam: 1,
+      xRange: [-4.5, 4.5],
+      defaultA: -1.5,
+      defaultB: 2.0,
+      defaultC: 0.0,
+      eval: (x: number) =>
+        compiled ? compiled.evaluate({ ...activeParamValues, x }) : Number.NaN,
+      latex: () => (compiled ? `f(x) = ${compiled.latex}` : 'f(x) = \\text{（语法待修正）}'),
+      description: '自动扫描区间 [a, b] 内是否存在无定义点或跳跃突变，并给出中文连续性警告。',
+    };
+  }, [fnId, parsedCustom, activeParamValues]);
 
   const [param, setParam] = useState<number>(fn.defaultParam);
   const [a, setA] = useState<number>(fn.defaultA);
@@ -50,6 +86,7 @@ export default function IvtBisectionLab() {
   const [visibleCount, setVisibleCount] = useState<number>(1);
   const [playing, setPlaying] = useState<boolean>(false);
   const [viewport, setViewport] = useState<Viewport2D>(DEFAULT_VIEWPORT);
+  const [xAxisUnit, setXAxisUnit] = useState<'number' | 'pi'>('number');
 
   const dragTargetRef = useRef<'a' | 'b' | 'c' | null>(null);
 
@@ -57,6 +94,29 @@ export default function IvtBisectionLab() {
     () => computeBisection(fn, param, a, b, c, MAX_BISECTION_STEPS),
     [fn, param, a, b, c],
   );
+
+  // Scan custom expression across [a, b] for undefined points or sharp jump discontinuities
+  const customDiscontinuityMsg = useMemo(() => {
+    if (fnId !== 'custom' || !parsedCustom.ok) return null;
+    const samples = 160;
+    const step = (b - a) / samples;
+    let prevY = fn.eval(a, param);
+    if (!Number.isFinite(prevY)) {
+      return `左端点 x=${a.toFixed(2)} 处函数无定义，区间不满足连续性前提。`;
+    }
+    for (let i = 1; i <= samples; i++) {
+      const tx = a + i * step;
+      const ty = fn.eval(tx, param);
+      if (!Number.isFinite(ty)) {
+        return `检测到区间内 x ≈ ${tx.toFixed(2)} 处函数无定义或趋于无穷，介值定理可能失效。`;
+      }
+      if (Math.abs(ty - prevY) > 12) {
+        return `检测到区间内 x ≈ ${tx.toFixed(2)} 处可能存在跳跃/垂直渐近线间断，请谨慎判断二分结果。`;
+      }
+      prevY = ty;
+    }
+    return null;
+  }, [fnId, parsedCustom.ok, fn, a, b, param]);
 
   const totalSteps = bisection.steps.length;
   const activeStepCount = totalSteps === 0 ? 0 : Math.max(1, Math.min(visibleCount, totalSteps));
@@ -87,9 +147,18 @@ export default function IvtBisectionLab() {
   }, [playing, totalSteps, activeStepCount]);
 
   const handleSelectFunction = useCallback((id: string) => {
-    const nextFn = getIvtFunction(id);
     setPlaying(false);
     setFnId(id);
+    if (id === 'custom') {
+      setParam(1);
+      setA(-1.5);
+      setB(2.0);
+      setC(0);
+      setVisibleCount(1);
+      setViewport(DEFAULT_VIEWPORT);
+      return;
+    }
+    const nextFn = getIvtFunction(id);
     setParam(nextFn.defaultParam);
     setA(nextFn.defaultA);
     setB(nextFn.defaultB);
@@ -332,6 +401,9 @@ export default function IvtBisectionLab() {
           onViewportChange={setViewport}
           onReset={handleReset}
           isDark={isDark}
+          showPiToggle
+          xAxisUnit={xAxisUnit}
+          onXAxisUnitChange={setXAxisUnit}
           onDraw={onDraw}
           onCustomPointerDown={handlePointerDown}
           onCustomPointerMove={handlePointerMove}
@@ -366,7 +438,7 @@ export default function IvtBisectionLab() {
                 type="button"
                 onClick={() => handleSelectFunction(item.id)}
                 className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
-                  item.id === fn.id
+                  item.id === fnId
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                 }`}
@@ -374,23 +446,49 @@ export default function IvtBisectionLab() {
                 {item.name}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => handleSelectFunction('custom')}
+              className={`col-span-2 rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
+                fnId === 'custom'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              自定义函数 f(x)（自动检测间断点）
+            </button>
           </div>
 
-          <SliderControl
-            id="ivt-param"
-            label={fn.paramLabel}
-            symbol={fn.paramSymbol}
-            value={param}
-            min={fn.paramRange[0]}
-            max={fn.paramRange[1]}
-            step={fn.paramStep}
-            valueLabel={param.toFixed(1)}
-            accentColor="#2563eb"
-            onChange={(val) => {
-              setPlaying(false);
-              setParam(val);
-            }}
-          />
+          {fnId === 'custom' ? (
+            <div className="space-y-2.5">
+              <FormulaInput
+                id="ivt-custom-expr"
+                label="自定义函数 f(x)"
+                value={customExpr}
+                onChange={setCustomExpr}
+                latexPreview={parsedCustom.ok ? `f(x) = ${parsedCustom.expr.latex}` : null}
+                error={parsedCustom.ok ? null : parsedCustom.error}
+                activeVariables={['x']}
+              />
+              <AutoParamSliders controller={autoParams} />
+            </div>
+          ) : (
+            <SliderControl
+              id="ivt-param"
+              label={fn.paramLabel}
+              symbol={fn.paramSymbol}
+              value={param}
+              min={fn.paramRange[0]}
+              max={fn.paramRange[1]}
+              step={fn.paramStep}
+              valueLabel={param.toFixed(1)}
+              accentColor="#2563eb"
+              onChange={(val) => {
+                setPlaying(false);
+                setParam(val);
+              }}
+            />
+          )}
 
           <SliderControl
             id="ivt-a"
@@ -399,8 +497,15 @@ export default function IvtBisectionLab() {
             value={a}
             min={fn.xRange[0]}
             max={fn.xRange[1] - MIN_INTERVAL_WIDTH}
-            step={0.02}
+            step={xAxisUnit === 'pi' ? Math.PI / 12 : 0.02}
+            snapStep={xAxisUnit === 'pi' ? Math.PI / 12 : undefined}
+            editDecimals={2}
             valueLabel={a.toFixed(2)}
+            valueExtra={
+              xAxisUnit === 'pi' ? (
+                <MathFormula latex={`a ${formatRadianBoundLatex(a).startsWith('\\approx') ? '' : '= '}${formatRadianBoundLatex(a)}`} className="text-[11px]" />
+              ) : undefined
+            }
             accentColor="#0891b2"
             onChange={(val) => {
               setPlaying(false);
@@ -417,8 +522,15 @@ export default function IvtBisectionLab() {
             value={b}
             min={fn.xRange[0] + MIN_INTERVAL_WIDTH}
             max={fn.xRange[1]}
-            step={0.02}
+            step={xAxisUnit === 'pi' ? Math.PI / 12 : 0.02}
+            snapStep={xAxisUnit === 'pi' ? Math.PI / 12 : undefined}
+            editDecimals={2}
             valueLabel={b.toFixed(2)}
+            valueExtra={
+              xAxisUnit === 'pi' ? (
+                <MathFormula latex={`b ${formatRadianBoundLatex(b).startsWith('\\approx') ? '' : '= '}${formatRadianBoundLatex(b)}`} className="text-[11px]" />
+              ) : undefined
+            }
             accentColor="#7c3aed"
             onChange={(val) => {
               setPlaying(false);
@@ -492,6 +604,12 @@ export default function IvtBisectionLab() {
               </div>
             )}
           </div>
+
+          {customDiscontinuityMsg && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+              {customDiscontinuityMsg}
+            </div>
+          )}
         </>
       }
       formulas={
@@ -523,9 +641,12 @@ export default function IvtBisectionLab() {
 
           {currentStep ? (
             <>
-              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs">
+              <div className="space-y-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs">
+                <div className="font-medium text-[var(--text-primary)]">
+                  二分步数：k = {activeStepCount}（共 {totalSteps} 步）
+                </div>
                 <MathFormula
-                  latex={`k=${activeStepCount}/${totalSteps},\\quad m_k=${currentStep.mid.toFixed(4)},\\quad f(m_k)=${currentStep.fMid.toFixed(4)}`}
+                  latex={`m_k = ${currentStep.mid.toFixed(4)},\\quad f(m_k) = ${currentStep.fMid.toFixed(4)}`}
                 />
               </div>
               <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs">
@@ -546,9 +667,9 @@ export default function IvtBisectionLab() {
                 <thead>
                   <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
                     <th className="px-2 py-1">k</th>
-                    <th className="px-2 py-1">[a_k, b_k]</th>
-                    <th className="px-2 py-1">m_k</th>
-                    <th className="px-2 py-1">f(m_k)−c</th>
+                    <th className="px-2 py-1">[a<sub>k</sub>, b<sub>k</sub>]</th>
+                    <th className="px-2 py-1">m<sub>k</sub></th>
+                    <th className="px-2 py-1">f(m<sub>k</sub>)−c</th>
                   </tr>
                 </thead>
                 <tbody>

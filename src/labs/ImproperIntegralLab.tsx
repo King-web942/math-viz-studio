@@ -7,13 +7,16 @@ import { useTheme } from '../context/ThemeContext';
 import { Canvas2D } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, type Viewport2D } from '../engines/canvas2d/coordinate';
 import type { DrawHelpers } from '../engines/canvas2d/draw';
+import { AutoParamSliders, FormulaInput, useAutoParams } from '../components/FormulaInput';
 import {
   SUBSTITUTION_CASES,
   buildSubstitutionSlices,
   computePIntegralState,
   getSubstitutionCase,
   type PTestKind,
+  type SubstitutionCase,
 } from '../math/improperIntegral';
+import { adaptiveSimpson, parseExpression } from '../math/expression';
 
 type ImproperTab = 'p_test' | 'substitution';
 
@@ -52,17 +55,53 @@ export default function ImproperIntegralLab() {
   const { isDark } = useTheme();
   const [tab, setTab] = useState<ImproperTab>('p_test');
 
-  // --- Tab 1: p-integral state ---
+  // --- Tab 1: p-integral state + optional custom integrand ---
   const [kind, setKind] = useState<PTestKind>('infinite');
+  const [pMode, setPMode] = useState<'p_rule' | 'custom'>('p_rule');
+  const [customExpr, setCustomExpr] = useState<string>('exp(-a*x)');
+  const parsedCustom = useMemo(
+    () => parseExpression(customExpr, { variables: ['x'] }),
+    [customExpr],
+  );
+  const autoParams = useAutoParams(
+    parsedCustom.ok ? parsedCustom.expr.params : [],
+    parsedCustom.ok && pMode === 'custom',
+  );
+  const customParamVals = autoParams.values;
+  const customEval = useCallback(
+    (x: number) =>
+      parsedCustom.ok ? parsedCustom.expr.evaluate({ ...customParamVals, x }) : Number.NaN,
+    [parsedCustom, customParamVals],
+  );
   const [p, setP] = useState<number>(1.5);
   const [mParam, setMParam] = useState<number>(12);
   const [epsParam, setEpsParam] = useState<number>(0.12);
   const [pPlaying, setPPlaying] = useState<boolean>(false);
 
-  const pState = useMemo(
-    () => computePIntegralState(kind, p, kind === 'infinite' ? mParam : epsParam),
-    [kind, p, mParam, epsParam],
-  );
+  const pState = useMemo(() => {
+    if (pMode === 'p_rule') {
+      return computePIntegralState(kind, p, kind === 'infinite' ? mParam : epsParam);
+    }
+    const xA = kind === 'infinite' ? 1 : epsParam;
+    const xB = kind === 'infinite' ? mParam : 1;
+    const val = parsedCustom.ok ? adaptiveSimpson(customEval, xA, xB, 1e-5, 11) : 0;
+    const tailVal =
+      kind === 'infinite' && parsedCustom.ok
+        ? adaptiveSimpson(customEval, mParam, mParam + 20, 1e-4, 9)
+        : kind === 'singular' && parsedCustom.ok
+          ? adaptiveSimpson(customEval, Math.max(1e-4, epsParam * 0.25), epsParam, 1e-4, 9)
+          : 0;
+    const approxConverges =
+      Number.isFinite(val) && Number.isFinite(tailVal) && Math.abs(tailVal) < 0.08;
+    return {
+      kind,
+      p,
+      limitParam: kind === 'infinite' ? mParam : epsParam,
+      partialValue: Number.isFinite(val) ? val : 0,
+      converges: approxConverges,
+      exactLimit: null,
+    };
+  }, [pMode, kind, p, mParam, epsParam, parsedCustom.ok, customEval]);
 
   const [pTopVp, setPTopVp] = useState<Viewport2D>(() => getDefaultPTopViewport('infinite'));
   const [pBottomVp, setPBottomVp] = useState<Viewport2D>(() =>
@@ -71,7 +110,64 @@ export default function ImproperIntegralLab() {
 
   // --- Tab 2: substitution dual-view state ---
   const [subCaseId, setSubCaseId] = useState<string>('inv_arctan');
-  const subCase = useMemo(() => getSubstitutionCase(subCaseId), [subCaseId]);
+  const [subScaleA, setSubScaleA] = useState<number>(1.0);
+  const baseSubCase = useMemo(() => getSubstitutionCase(subCaseId), [subCaseId]);
+  const subCase: SubstitutionCase = useMemo(() => {
+    const a = Math.max(0.4, Math.min(2.5, subScaleA));
+    if (Math.abs(a - 1) < 1e-3) return baseSubCase;
+    if (baseSubCase.id === 'inv_arctan') {
+      return {
+        ...baseSubCase,
+        xDomain: [a, a * 10],
+        totalExact: Math.PI / (4 * a),
+        totalLatex: `\\int_{${a.toFixed(1)}}^{+\\infty}\\frac{dx}{${(a * a).toFixed(2)}+x^2}=\\int_0^1\\frac{du}{${a.toFixed(1)}(1+u^2)}=\\frac{\\pi}{${(4 * a).toFixed(1)}}`,
+        transformLatex: `u = \\tfrac{${a.toFixed(1)}}{x},\\quad dx = -\\tfrac{${a.toFixed(1)}}{u^2}\\,du`,
+        jacobianLatex: `\\left|\\frac{dx}{du}\\right| = \\frac{${a.toFixed(1)}}{u^2}`,
+        f: (x) => 1 / (a * a + x * x),
+        g: (u) => 1 / (a * (1 + u * u)),
+        xFromU: (u) => a / Math.max(1e-4, u),
+        uFromX: (x) => a / Math.max(1e-4, x),
+        jacobianFromU: (u) => a / (u * u),
+        Fx: (x) => Math.atan(x / a) / a,
+        Gu: (u) => Math.atan(u) / a,
+      };
+    }
+    if (baseSubCase.id === 'inv_square') {
+      return {
+        ...baseSubCase,
+        xDomain: [a, a * 10],
+        totalExact: 1 / a,
+        totalLatex: `\\int_{${a.toFixed(1)}}^{+\\infty}\\frac{dx}{x^2}=\\int_0^1\\frac{1}{${a.toFixed(1)}}\\,du=${(1 / a).toFixed(3)}`,
+        transformLatex: `u = \\tfrac{${a.toFixed(1)}}{x},\\quad dx = -\\tfrac{${a.toFixed(1)}}{u^2}\\,du`,
+        jacobianLatex: `\\left|\\frac{dx}{du}\\right| = \\frac{${a.toFixed(1)}}{u^2}`,
+        f: (x) => 1 / (x * x),
+        g: () => 1 / a,
+        xFromU: (u) => a / Math.max(1e-4, u),
+        uFromX: (x) => a / Math.max(1e-4, x),
+        jacobianFromU: (u) => a / (u * u),
+        Fx: (x) => -1 / x,
+        Gu: (u) => u / a,
+      };
+    }
+    return {
+      ...baseSubCase,
+      xDomain: [0, a],
+      totalExact: Math.PI / 2,
+      totalLatex: `\\int_0^{${a.toFixed(1)}}\\frac{dx}{\\sqrt{${(a * a).toFixed(2)}-x^2}}=\\int_0^{\\frac{\\pi}{2}}1\\,du=\\frac{\\pi}{2}`,
+      transformLatex: `x = ${a.toFixed(1)}\\sin u,\\quad dx = ${a.toFixed(1)}\\cos u\\,du`,
+      jacobianLatex: `\\left|\\frac{dx}{du}\\right| = ${a.toFixed(1)}\\cos u`,
+      f: (x) => {
+        const inside = a * a - x * x;
+        return inside <= 1e-6 ? Number.POSITIVE_INFINITY : 1 / Math.sqrt(inside);
+      },
+      g: () => 1,
+      xFromU: (u) => a * Math.sin(u),
+      uFromX: (x) => Math.asin(Math.max(-1, Math.min(1, x / a))),
+      jacobianFromU: (u) => a * Math.cos(u),
+      Fx: (x) => Math.asin(Math.max(-1, Math.min(1, x / a))),
+      Gu: (u) => u,
+    };
+  }, [baseSubCase, subScaleA]);
   const [sliceCount, setSliceCount] = useState<number>(8);
   const [activeSliceIdx, setActiveSliceIdx] = useState<number>(2);
   const [subPlaying, setSubPlaying] = useState<boolean>(false);
@@ -216,7 +312,7 @@ export default function ImproperIntegralLab() {
       const bounds = getWorldBounds(vp, width, height);
 
       if (showGrid) helpers.drawGrid();
-      helpers.drawAxes({ xLabel: 'x', yLabel: 'x⁻ᵖ' });
+      helpers.drawAxes({ xLabel: 'x', yLabel: pMode === 'p_rule' ? 'f(x)' : 'y' });
 
       const yClampMin = Math.max(bounds.yMin, -50);
       const yClampMax = Math.min(bounds.yMax, 50);
@@ -225,6 +321,9 @@ export default function ImproperIntegralLab() {
 
       const xStart = kind === 'infinite' ? 1 : epsParam;
       const xEnd = kind === 'infinite' ? mParam : 1;
+
+      const evalIntegrand = (sx: number) =>
+        pMode === 'p_rule' ? Math.pow(sx, -p) : customEval(sx);
 
       // Shaded area polygon clamped to viewport bounds
       if (xEnd > xStart) {
@@ -239,7 +338,7 @@ export default function ImproperIntegralLab() {
         const samples = 160;
         for (let i = 0; i <= samples; i++) {
           const sx = xStart + (i / samples) * (xEnd - xStart);
-          const sy = clampY(Math.pow(sx, -p));
+          const sy = clampY(evalIntegrand(sx));
           const pt = helpers.toScreen(sx, sy);
           ctx.lineTo(pt.x, pt.y);
         }
@@ -262,28 +361,18 @@ export default function ImproperIntegralLab() {
       helpers.drawSegment(xStart, bounds.yMin, xStart, bounds.yMax, theme.accentCyan, 1.4, [4, 4]);
       helpers.drawSegment(xEnd, bounds.yMin, xEnd, bounds.yMax, theme.accentAmber, 1.6, [4, 3]);
 
-      // Function curve y = x^(-p)
+      // Function curve
       const curveMin = Math.max(0.002, bounds.xMin);
       if (curveMin < bounds.xMax) {
         helpers.drawFunction(
-          (x) => (x > 1e-4 ? Math.pow(x, -p) : Number.NaN),
+          (x) => (x > 1e-4 ? evalIntegrand(x) : Number.NaN),
           theme.primary,
           2.6,
           { xMin: curveMin, xMax: bounds.xMax },
         );
       }
-
-      helpers.drawScreenLabel(
-        kind === 'infinite'
-          ? `无穷区间 ∫₁ᴹ x⁻ᵖ dx · M = ${mParam.toFixed(1)}`
-          : `瑕积分 ∫_ε¹ x⁻ᵖ dx · ε = ${epsParam.toFixed(3)}`,
-        14,
-        20,
-        theme.tickText,
-        { font: '600 11px system-ui, sans-serif', bg: false },
-      );
     },
-    [kind, p, mParam, epsParam, pState.converges],
+    [kind, p, pMode, customEval, mParam, epsParam, pState.converges],
   );
 
   const drawPBottom = useCallback(
@@ -336,16 +425,45 @@ export default function ImproperIntegralLab() {
       const curveMin = kind === 'infinite' ? Math.max(1.01, bounds.xMin) : Math.max(0.004, bounds.xMin);
       const curveMax = kind === 'infinite' ? Math.min(32, bounds.xMax) : Math.min(0.99, bounds.xMax);
       if (curveMin < curveMax) {
-        helpers.drawFunction(
-          (t) => {
-            const st = computePIntegralState(kind, p, t);
-            if (!Number.isFinite(st.partialValue)) return Number.NaN;
-            return Math.max(yClampMin - 2, Math.min(yClampMax + 2, st.partialValue));
-          },
-          pState.converges ? theme.accentEmerald : theme.accentRose,
-          2.6,
-          { xMin: curveMin, xMax: curveMax },
-        );
+        if (pMode === 'p_rule') {
+          helpers.drawFunction(
+            (t) => {
+              const st = computePIntegralState(kind, p, t);
+              if (!Number.isFinite(st.partialValue)) return Number.NaN;
+              return Math.max(yClampMin - 2, Math.min(yClampMax + 2, st.partialValue));
+            },
+            pState.converges ? theme.accentEmerald : theme.accentRose,
+            2.6,
+            { xMin: curveMin, xMax: curveMax },
+          );
+        } else if (parsedCustom.ok) {
+          // Sample cumulative integral curve efficiently for custom f(x)
+          const pts: Array<{ x: number; y: number }> = [];
+          const nPts = 64;
+          let acc = 0;
+          if (kind === 'infinite') {
+            let prevT = 1;
+            for (let i = 0; i <= nPts; i++) {
+              const t = 1 + (i / nPts) * (Math.min(30, curveMax) - 1);
+              if (i > 0) acc += adaptiveSimpson(customEval, prevT, t, 1e-4, 8);
+              prevT = t;
+              if (Number.isFinite(acc)) {
+                pts.push({ x: t, y: Math.max(yClampMin - 2, Math.min(yClampMax + 2, acc)) });
+              }
+            }
+          } else {
+            let prevT = 1;
+            for (let i = 0; i <= nPts; i++) {
+              const t = 1 - (i / nPts) * (1 - Math.max(0.005, curveMin));
+              if (i > 0) acc += adaptiveSimpson(customEval, t, prevT, 1e-4, 8);
+              prevT = t;
+              if (Number.isFinite(acc)) {
+                pts.push({ x: t, y: Math.max(yClampMin - 2, Math.min(yClampMax + 2, acc)) });
+              }
+            }
+          }
+          helpers.drawPolyline(pts, pState.converges ? theme.accentEmerald : theme.accentRose, 2.5);
+        }
       }
       ctx.restore();
 
@@ -380,7 +498,7 @@ export default function ImproperIntegralLab() {
         { font: '600 11px system-ui, sans-serif', bg: false },
       );
     },
-    [kind, p, mParam, epsParam, pState],
+    [kind, p, pMode, parsedCustom.ok, customEval, mParam, epsParam, pState],
   );
 
   // --- Draw handlers for substitution dual view ---
@@ -597,6 +715,7 @@ export default function ImproperIntegralLab() {
                   onViewportChange={setPTopVp}
                   onReset={() => setPTopVp(getDefaultPTopViewport(kind))}
                   isDark={isDark}
+                  showPiToggle
                   onDraw={drawPTop}
                   testId="improper-p-top-canvas"
                   toolbarExtra={
@@ -614,6 +733,17 @@ export default function ImproperIntegralLab() {
                     </button>
                   }
                 />
+                <div className="pointer-events-none absolute left-3 top-2 rounded-md border border-[var(--border-subtle)]/70 bg-[var(--bg-surface)]/85 px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] backdrop-blur">
+                  {kind === 'infinite' ? (
+                    <>
+                      无穷限 <MathFormula latex={`\\int_1^{M} ${pMode === 'p_rule' ? 'x^{-p}' : 'f(x)'}\\,dx`} /> · M = {mParam.toFixed(1)}
+                    </>
+                  ) : (
+                    <>
+                      瑕积分 <MathFormula latex={`\\int_{\\varepsilon}^{1} ${pMode === 'p_rule' ? 'x^{-p}' : 'f(x)'}\\,dx`} /> · ε = {epsParam.toFixed(3)}
+                    </>
+                  )}
+                </div>
               </div>
               <div className="relative min-h-[190px] flex-1">
                 <Canvas2D
@@ -687,7 +817,10 @@ export default function ImproperIntegralLab() {
                     : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
-                无穷限 ∫₁^∞ x⁻ᵖ dx
+                <span className="inline-flex flex-col items-center leading-tight">
+                  <span>无穷限</span>
+                  <MathFormula latex="\int_{1}^{+\infty} x^{-p}\,dx" className="text-[11px]" />
+                </span>
               </button>
               <button
                 type="button"
@@ -698,39 +831,96 @@ export default function ImproperIntegralLab() {
                     : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
-                无界瑕积分 ∫₀¹ x⁻ᵖ dx
+                <span className="inline-flex flex-col items-center leading-tight">
+                  <span>无界瑕积分</span>
+                  <MathFormula latex="\int_{0}^{1} x^{-p}\,dx" className="text-[11px]" />
+                </span>
               </button>
             </div>
 
-            <SliderControl
-              id="improper-p"
-              label="幂指数"
-              symbol="p"
-              value={p}
-              min={0.2}
-              max={2.8}
-              step={0.05}
-              valueLabel={p.toFixed(2)}
-              accentColor="#2563eb"
-              onChange={handleChangeP}
-            />
-
-            <div className="flex flex-wrap gap-1">
-              {P_PRESETS.map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => handleChangeP(val)}
-                  className={`rounded-md border px-2 py-0.5 font-mono text-[11px] transition ${
-                    Math.abs(p - val) < 0.02
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  p={val.toFixed(1)}
-                </button>
-              ))}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPMode('p_rule')}
+                className={`rounded-lg border px-2 py-1 text-xs font-medium transition ${
+                  pMode === 'p_rule'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                }`}
+              >
+                p-积分临界规律
+              </button>
+              <button
+                type="button"
+                onClick={() => setPMode('custom')}
+                className={`rounded-lg border px-2 py-1 text-xs font-medium transition ${
+                  pMode === 'custom'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                }`}
+              >
+                自定义被积函数
+              </button>
             </div>
+
+            {pMode === 'p_rule' ? (
+              <>
+                <SliderControl
+                  id="improper-p"
+                  label="幂指数"
+                  symbol="p"
+                  value={p}
+                  min={0.2}
+                  max={2.8}
+                  step={0.05}
+                  valueLabel={p.toFixed(2)}
+                  accentColor="#2563eb"
+                  onChange={handleChangeP}
+                />
+
+                <div className="flex flex-wrap gap-1">
+                  {P_PRESETS.map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => handleChangeP(val)}
+                      className={`rounded-md border px-2 py-0.5 font-mono text-[11px] transition ${
+                        Math.abs(p - val) < 0.02
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                      }`}
+                    >
+                      p={val.toFixed(1)}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="space-y-2">
+                <FormulaInput
+                  id="improper-custom-expr"
+                  label="自定义 f(x)"
+                  value={customExpr}
+                  onChange={setCustomExpr}
+                  latexPreview={parsedCustom.ok ? `f(x) = ${parsedCustom.expr.latex}` : null}
+                  error={parsedCustom.ok ? null : parsedCustom.error}
+                  activeVariables={['x']}
+                />
+                <div className="flex flex-wrap gap-1">
+                  {['exp(-a*x)', '1/(1+x^2)', '1/sqrt(x)', '1/x'].map((ex) => (
+                    <button
+                      key={ex}
+                      type="button"
+                      onClick={() => setCustomExpr(ex)}
+                      className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                    >
+                      {ex}
+                    </button>
+                  ))}
+                </div>
+                <AutoParamSliders controller={autoParams} />
+              </div>
+            )}
 
             {kind === 'infinite' ? (
               <SliderControl
@@ -821,6 +1011,19 @@ export default function ImproperIntegralLab() {
                 </button>
               ))}
             </div>
+
+            <SliderControl
+              id="sub-scale-a"
+              label="尺度参数"
+              symbol="a"
+              value={subScaleA}
+              min={0.5}
+              max={2.0}
+              step={0.1}
+              valueLabel={subScaleA.toFixed(1)}
+              accentColor="#059669"
+              onChange={setSubScaleA}
+            />
 
             <SliderControl
               id="sub-slices"

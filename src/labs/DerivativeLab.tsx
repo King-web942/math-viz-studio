@@ -7,18 +7,53 @@ import { useTheme } from '../context/ThemeContext';
 import { Canvas2D } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, type Viewport2D } from '../engines/canvas2d/coordinate';
 import type { DrawHelpers } from '../engines/canvas2d/draw';
+import { FormulaInput, AutoParamSliders, useAutoParams } from '../components/FormulaInput';
 import {
   CALCULUS_FUNCTIONS,
   computeSecantState,
   getCalculusFunction,
+  type CalculusFunction,
 } from '../math/calculus';
+import { formatRadianBoundLatex } from '../math/angleFormat';
+import { numericalDerivative, parseExpression } from '../math/expression';
 
 const DX_PRESETS = [-1.0, -0.3, 0.05, 0.3, 1.2];
 
 export default function DerivativeLab() {
   const { isDark } = useTheme();
   const [fnId, setFnId] = useState<string>('cubic');
-  const fn = useMemo(() => getCalculusFunction(fnId), [fnId]);
+  const [xAxisUnit, setXAxisUnit] = useState<'number' | 'pi'>('number');
+  const [customExpr, setCustomExpr] = useState<string>('a*sin(k*x) + 0.3*x');
+  const parsedCustom = useMemo(
+    () => parseExpression(customExpr, { variables: ['x'] }),
+    [customExpr],
+  );
+  const autoParams = useAutoParams(
+    parsedCustom.ok ? parsedCustom.expr.params : [],
+    parsedCustom.ok && fnId === 'custom',
+  );
+  const activeParamValues = autoParams.values;
+
+  const fn: CalculusFunction = useMemo(() => {
+    if (fnId !== 'custom') return getCalculusFunction(fnId);
+    const compiled = parsedCustom.ok ? parsedCustom.expr : null;
+    const fEval = (x: number) =>
+      compiled ? compiled.evaluate({ ...activeParamValues, x }) : Number.NaN;
+    return {
+      id: 'custom',
+      name: '自定义 f(x)',
+      latex: compiled ? `f(x) = ${compiled.latex}` : 'f(x) = \\text{（语法待修正）}',
+      derivativeLatex: "f'(x) \\approx \\frac{f(x+h)-f(x-h)}{2h}",
+      f: fEval,
+      df: (x: number) => numericalDerivative(fEval, x),
+      xRange: [-4.5, 4.5],
+      defaultX0: 0.8,
+      defaultCenterY: 0,
+      defaultDerivativeCenterY: 0,
+      intuition:
+        '自定义函数模式使用中心差分计算数值导数并在定义域外/间断点安全断开，可自由输入含参表达式并拖动参数滑块观察斜率变化。',
+    };
+  }, [fnId, parsedCustom, activeParamValues]);
 
   const [x0, setX0] = useState<number>(fn.defaultX0);
   const [dx, setDx] = useState<number>(1.0);
@@ -38,9 +73,17 @@ export default function DerivativeLab() {
   });
 
   const handleSelectFunction = useCallback((id: string) => {
-    const nextFn = getCalculusFunction(id);
     setAnimating(false);
     setFnId(id);
+    if (id === 'custom') {
+      setX0(0.8);
+      setDx(1.0);
+      setSharedX({ centerX: 0, scaleX: 72 });
+      setTopY({ centerY: 0, scaleY: 64 });
+      setBottomY({ centerY: 0, scaleY: 56 });
+      return;
+    }
+    const nextFn = getCalculusFunction(id);
     setX0(nextFn.defaultX0);
     setDx(1.0);
     setSharedX({ centerX: 0, scaleX: 72 });
@@ -261,6 +304,9 @@ export default function DerivativeLab() {
               onViewportChange={handleTopViewportChange}
               onReset={handleResetView}
               isDark={isDark}
+              showPiToggle
+              xAxisUnit={xAxisUnit}
+              onXAxisUnitChange={setXAxisUnit}
               onDraw={drawTop}
               testId="derivative-top-canvas"
               toolbarExtra={
@@ -292,6 +338,7 @@ export default function DerivativeLab() {
               onReset={handleResetView}
               isDark={isDark}
               showToolbar={false}
+              xAxisUnit={xAxisUnit}
               onDraw={drawBottom}
               testId="derivative-bottom-canvas"
             />
@@ -307,7 +354,7 @@ export default function DerivativeLab() {
                 type="button"
                 onClick={() => handleSelectFunction(item.id)}
                 className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
-                  item.id === fn.id
+                  item.id === fnId
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                 }`}
@@ -315,17 +362,50 @@ export default function DerivativeLab() {
                 {item.name}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => handleSelectFunction('custom')}
+              className={`col-span-2 rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
+                fnId === 'custom'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              自定义函数 f(x)（支持数学键盘与参数）
+            </button>
           </div>
+
+          {fnId === 'custom' && (
+            <div className="space-y-2.5">
+              <FormulaInput
+                id="deriv-custom-expr"
+                label="自定义函数 f(x)"
+                value={customExpr}
+                onChange={setCustomExpr}
+                latexPreview={parsedCustom.ok ? `f(x) = ${parsedCustom.expr.latex}` : null}
+                error={parsedCustom.ok ? null : parsedCustom.error}
+                activeVariables={['x']}
+              />
+              <AutoParamSliders controller={autoParams} />
+            </div>
+          )}
 
           <SliderControl
             id="deriv-x0"
             label="基准点"
-            symbol="x₀"
+            symbol={<span>x<sub>0</sub></span>}
             value={x0}
             min={fn.xRange[0]}
             max={fn.xRange[1]}
-            step={0.02}
+            step={xAxisUnit === 'pi' ? Math.PI / 12 : 0.02}
+            snapStep={xAxisUnit === 'pi' ? Math.PI / 12 : undefined}
+            editDecimals={2}
             valueLabel={x0.toFixed(2)}
+            valueExtra={
+              xAxisUnit === 'pi' ? (
+                <MathFormula latex={`x_0 ${formatRadianBoundLatex(x0).startsWith('\\approx') ? '' : '= '}${formatRadianBoundLatex(x0)}`} className="text-[11px]" />
+              ) : undefined
+            }
             accentColor="#059669"
             onChange={setX0}
           />
@@ -375,13 +455,13 @@ export default function DerivativeLab() {
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2">
               <div className="text-[10px] text-[var(--text-muted)]">割线斜率</div>
               <div className="font-mono text-sm font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                {secant.secantSlope.toFixed(4)}
+                {Number.isFinite(secant.secantSlope) ? secant.secantSlope.toFixed(4) : '无定义'}
               </div>
             </div>
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2">
               <div className="text-[10px] text-[var(--text-muted)]">切线斜率</div>
               <div className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                {secant.tangentSlope.toFixed(4)}
+                {Number.isFinite(secant.tangentSlope) ? secant.tangentSlope.toFixed(4) : '无定义'}
               </div>
             </div>
           </div>

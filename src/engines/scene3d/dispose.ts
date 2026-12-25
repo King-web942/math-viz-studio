@@ -20,6 +20,7 @@ export interface DisposableControls {
 export interface DisposableRenderer {
   dispose: () => void;
   forceContextLoss?: () => void;
+  renderLists?: { dispose?: () => void };
   domElement?: {
     remove?: () => void;
   };
@@ -30,9 +31,11 @@ const TEXTURE_KEYS = [
   'alphaMap',
   'aoMap',
   'bumpMap',
+  'clearcoatNormalMap',
   'displacementMap',
   'emissiveMap',
   'envMap',
+  'gradientMap',
   'lightMap',
   'metalnessMap',
   'normalMap',
@@ -99,6 +102,10 @@ export function disposeSceneResources(
 
   if (controls && typeof controls.dispose === 'function') {
     controls.dispose();
+  }
+
+  if (renderer.renderLists && typeof renderer.renderLists.dispose === 'function') {
+    renderer.renderLists.dispose();
   }
 
   renderer.dispose();

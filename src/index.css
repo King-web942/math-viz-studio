@@ -101,15 +101,15 @@ input[type='range'].math-slider::-moz-range-thumb {
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+  padding-block: 0.2rem;
 }
 
 .math-formula-inline {
   display: inline-block;
   max-width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
   vertical-align: middle;
-  padding-block: 1px;
+  line-height: 1.5;
+  padding-block: 3px;
 }
 
 .katex-display {

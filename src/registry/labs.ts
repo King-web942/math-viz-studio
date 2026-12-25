@@ -74,7 +74,7 @@ export const LAB_METADATA: readonly LabMetadata[] = [
     title: '黎曼和、定积分与微积分基本定理',
     category: '大学微积分',
     tags: ['黎曼和', '定积分', '微积分基本定理', '原函数'],
-    summary: '对比左/右/中点矩形与梯形法则对定积分的逼近误差，并与下方积分上限函数同步验证 FTC。',
+    summary: '对比左/右/中点矩形与梯形法则对定积分的逼近误差，并与下方积分上限函数同步验证微积分基本定理。',
     engine: '2d',
     phase: 2,
   },
@@ -141,6 +141,42 @@ export const LAB_METADATA: readonly LabMetadata[] = [
     engine: '2d',
     phase: 3,
   },
+  {
+    id: 'epsilon-delta-squeeze',
+    title: '极限的 ε-δ 定义与夹逼准则',
+    category: '大学微积分',
+    tags: ['极限', 'ε-δ', '夹逼准则', '自定义函数'],
+    summary: '拖动 ε 绿带与去心 δ 蓝带检验任意自定义函数的极限收敛性，并通过上下界包络演示夹逼准则。',
+    engine: '2d',
+    phase: 4,
+  },
+  {
+    id: 'multi-plot-board',
+    title: '通用多函数、参数与极坐标画板',
+    category: '初高中基础',
+    tags: ['多函数', '参数方程', '极坐标', '数学键盘'],
+    summary: '同屏最多叠加 4 条显式/参数/极坐标自定义表达式，共享自动参数滑块并自动标注零点、极值点与交点。',
+    engine: '2d',
+    phase: 4,
+  },
+  {
+    id: 'area-solid-revolution',
+    title: '指定区域面积与 3D 旋转体',
+    category: '大学微积分',
+    tags: ['面积积分', '不等式区域', '极坐标', '3D旋转体', 'Three.js'],
+    summary: '五大模式覆盖 X/Y 型区域、自适应栅格多约束不等式、极坐标/参数面积及自定义函数 3D 旋转体与微元切片。',
+    engine: '3d',
+    phase: 4,
+  },
+  {
+    id: 'complex-euler-plane',
+    title: '复平面几何与欧拉公式',
+    category: '初高中基础',
+    tags: ['复数', '欧拉公式', '单位根', '3D螺旋'],
+    summary: '拖拽复数演示加减乘除与 n 次单位根正多边形，并联动展示欧拉公式 2D 单位圆与 3D 正交投影螺旋线。',
+    engine: '2d',
+    phase: 4,
+  },
 ];
 
 export const LABS: readonly LabDefinition[] = [
@@ -195,6 +231,22 @@ export const LABS: readonly LabDefinition[] = [
   {
     ...LAB_METADATA[12],
     component: lazy(() => import('../labs/SvdGeometryLab')),
+  },
+  {
+    ...LAB_METADATA[13],
+    component: lazy(() => import('../labs/EpsilonDeltaSqueezeLab')),
+  },
+  {
+    ...LAB_METADATA[14],
+    component: lazy(() => import('../labs/MultiPlotBoardLab')),
+  },
+  {
+    ...LAB_METADATA[15],
+    component: lazy(() => import('../labs/AreaSolidRevolutionLab')),
+  },
+  {
+    ...LAB_METADATA[16],
+    component: lazy(() => import('../labs/ComplexEulerLab')),
   },
 ];
 

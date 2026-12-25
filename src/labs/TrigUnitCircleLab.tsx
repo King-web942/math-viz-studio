@@ -6,11 +6,67 @@ import { SliderControl } from '../components/SliderControl';
 import { useTheme } from '../context/ThemeContext';
 import { Canvas2D, type Canvas2DPointerContext } from '../engines/canvas2d/Canvas2D';
 import type { Viewport2D } from '../engines/canvas2d/coordinate';
-import type { DrawHelpers } from '../engines/canvas2d/draw';
+import { drawVerticalPiFraction, type DrawHelpers } from '../engines/canvas2d/draw';
+import {
+  degToRad,
+  formatDegAndRadLatex,
+  formatDegBadgeLabel,
+  formatPiTickParts,
+  formatRadAsPiFractionLatex,
+  radToDeg,
+} from '../math/angleFormat';
+
+interface MathRun {
+  text: string;
+  italic?: boolean;
+}
+
+/**
+ * Draws mixed upright function names (sin/cos/tan) and italic math variables (A, θ)
+ * with tight kerning and unified baseline using KaTeX/math fonts.
+ */
+function drawMathRuns(
+  ctx: CanvasRenderingContext2D,
+  runs: ReadonlyArray<MathRun>,
+  cx: number,
+  cy: number,
+  color: string,
+  bgColor: string,
+  fontSize = 12,
+): void {
+  const uprightFont = `600 ${fontSize}px "KaTeX_Main", "Cambria Math", "Segoe UI", system-ui, sans-serif`;
+  const italicFont = `italic 600 ${fontSize}px "KaTeX_Math", "Cambria Math", "Segoe UI", system-ui, sans-serif`;
+
+  ctx.save();
+  let totalW = 0;
+  const widths = runs.map((r) => {
+    ctx.font = r.italic ? italicFont : uprightFont;
+    const w = ctx.measureText(r.text).width;
+    totalW += w;
+    return w;
+  });
+
+  const padX = 4;
+  const h = fontSize + 6;
+  ctx.fillStyle = bgColor;
+  ctx.beginPath();
+  ctx.roundRect(cx - totalW / 2 - padX, cy - h / 2, totalW + padX * 2, h, 4);
+  ctx.fill();
+
+  ctx.fillStyle = color;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  let cursor = cx - totalW / 2;
+  runs.forEach((r, idx) => {
+    ctx.font = r.italic ? italicFont : uprightFont;
+    ctx.fillText(r.text, cursor, cy);
+    cursor += widths[idx];
+  });
+  ctx.restore();
+}
 import {
   computeTrigState,
   formatPiLatex,
-  radToDeg,
   sampleTrigWave,
   type TrigMode,
 } from '../math/trig';
@@ -120,7 +176,11 @@ export default function TrigUnitCircleLab() {
 
       // Vertical scale shared cleanly between circle vertical projection and waveform
       const waveYScale = unitR;
-      circleGeometryRef.current = { cx: circleCx, cy: circleCy, radius: unitR };
+      circleGeometryRef.current = {
+        cx: circleCx,
+        cy: circleCy,
+        radius: mode === 'tan' ? unitR : Math.max(unitR, unitR * amplitude),
+      };
 
       // Background subtle divider between circle panel & waveform panel
       ctx.save();
@@ -205,25 +265,46 @@ export default function TrigUnitCircleLab() {
       // Angle geometric values
       const cosT = trigState.cosTheta;
       const sinT = trigState.sinTheta;
+      const isScaledAmp = mode !== 'tan' && Math.abs(amplitude - 1) > 0.015;
+      // Unit circle point P(cosθ, sinθ) on solid blue circle (radius = 1)
       const px = circleCx + cosT * unitR;
       const py = circleCy - sinT * unitR;
+      // Scaled reference point Q(A cosθ, A sinθ) on gray dashed circle (radius = A) when A ≠ 1
+      const refR = isScaledAmp ? unitR * amplitude : unitR;
+      const qx = circleCx + cosT * refR;
+      const qy = circleCy - sinT * refR;
 
       // Angle wedge fill & arc
+      const wedgeR = Math.min(28, Math.min(unitR, refR) * 0.42);
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(circleCx, circleCy);
-      ctx.arc(circleCx, circleCy, Math.min(28, unitR * 0.34), 0, -trigState.normalizedTheta, true);
+      ctx.arc(circleCx, circleCy, wedgeR, 0, -trigState.normalizedTheta, true);
       ctx.closePath();
       ctx.fillStyle = theme.isDark ? 'rgba(96,165,250,0.18)' : 'rgba(37,99,235,0.12)';
       ctx.fill();
       ctx.strokeStyle = theme.primary;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(circleCx, circleCy, Math.min(28, unitR * 0.34), 0, -trigState.normalizedTheta, true);
+      ctx.arc(circleCx, circleCy, wedgeR, 0, -trigState.normalizedTheta, true);
       ctx.stroke();
       ctx.restore();
 
-      // Radius vector OP
+      // Angle θ label along wedge bisector (nudged off axes when near 0°/90°/180°/270°)
+      const bisector = trigState.normalizedTheta * 0.5;
+      let thX = circleCx + (wedgeR + 13) * Math.cos(bisector);
+      let thY = circleCy - (wedgeR + 13) * Math.sin(bisector);
+      if (Math.abs(thY - circleCy) < 10) thY -= 10;
+      if (Math.abs(thX - circleCx) < 10) thX += 10;
+      ctx.save();
+      ctx.font = 'italic 600 13px "KaTeX_Math", "Cambria Math", "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = theme.primary;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('θ', thX, thY);
+      ctx.restore();
+
+      // Radius vector from origin through P out to Q (radius = A when A ≠ 1)
       ctx.save();
       ctx.strokeStyle = theme.axis;
       ctx.lineWidth = 2;
@@ -231,9 +312,18 @@ export default function TrigUnitCircleLab() {
       ctx.moveTo(circleCx, circleCy);
       ctx.lineTo(px, py);
       ctx.stroke();
+      if (isScaledAmp) {
+        ctx.strokeStyle = theme.muted;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(qx, qy);
+        ctx.stroke();
+      }
       ctx.restore();
 
-      // Right angle marker at (cosT, 0)
+      // Right angle marker at the projection foot (A cosθ, 0) or (cosθ, 0)
       if (Math.abs(cosT) > 0.14 && Math.abs(sinT) > 0.14) {
         const s = 7;
         const sx = cosT > 0 ? -s : s;
@@ -242,34 +332,34 @@ export default function TrigUnitCircleLab() {
         ctx.strokeStyle = theme.muted;
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(px + sx, circleCy);
-        ctx.lineTo(px + sx, circleCy + sy);
-        ctx.lineTo(px, circleCy + sy);
+        ctx.moveTo(qx + sx, circleCy);
+        ctx.lineTo(qx + sx, circleCy + sy);
+        ctx.lineTo(qx, circleCy + sy);
         ctx.stroke();
         ctx.restore();
       }
 
-      // Cosine segment (horizontal on x-axis)
+      // Cosine segment (horizontal on x-axis matching active radius: 1 or A)
       ctx.save();
       ctx.strokeStyle = theme.accentCyan;
       ctx.lineWidth = 3.2;
       ctx.beginPath();
       ctx.moveTo(circleCx, circleCy);
-      ctx.lineTo(px, circleCy);
+      ctx.lineTo(qx, circleCy);
       ctx.stroke();
       ctx.restore();
 
-      // Sine segment (vertical from x-axis to point P)
+      // Sine segment (vertical from x-axis to active point Q or P)
       ctx.save();
       ctx.strokeStyle = theme.accentRose;
       ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.moveTo(px, circleCy);
-      ctx.lineTo(px, py);
+      ctx.moveTo(qx, circleCy);
+      ctx.lineTo(qx, qy);
       ctx.stroke();
       ctx.restore();
 
-      // Tangent line segment at x = 1 when tan mode or subtly visible
+      // Tangent line segment at x = 1 when tan mode
       const tanX = circleCx + unitR;
       if (mode === 'tan') {
         ctx.save();
@@ -308,30 +398,62 @@ export default function TrigUnitCircleLab() {
           ctx.arc(tanX, clampedY, 4.5, 0, Math.PI * 2);
           ctx.fillStyle = theme.accentAmber;
           ctx.fill();
-          helpers.drawScreenLabel('tan θ', tanX + 8, (circleCy + clampedY) / 2, theme.accentAmber, {
-            font: '600 11px ui-monospace, monospace',
-          });
+          drawMathRuns(
+            ctx,
+            [{ text: 'tan ', italic: false }, { text: 'θ', italic: true }],
+            tanX + 22,
+            (circleCy + clampedY) / 2,
+            theme.accentAmber,
+            theme.labelBg,
+            12,
+          );
         }
       }
 
-      // Segment labels on unit circle
-      helpers.drawScreenLabel('cos θ', (circleCx + px) / 2, circleCy + (sinT >= 0 ? 15 : -15), theme.accentCyan, {
-        font: '600 11px ui-monospace, monospace',
-        align: 'center',
-      });
-      helpers.drawScreenLabel(
-        'sin θ',
-        px + (cosT >= 0 ? 22 : -22),
-        (circleCy + py) / 2,
+      // Segment labels: upright sin/cos + italic A & θ (zero wide kerning gap!)
+      const cosRuns: MathRun[] = isScaledAmp
+        ? [{ text: 'A', italic: true }, { text: 'cos ', italic: false }, { text: 'θ', italic: true }]
+        : [{ text: 'cos ', italic: false }, { text: 'θ', italic: true }];
+      const sinRuns: MathRun[] = isScaledAmp
+        ? [{ text: 'A', italic: true }, { text: 'sin ', italic: false }, { text: 'θ', italic: true }]
+        : [{ text: 'sin ', italic: false }, { text: 'θ', italic: true }];
+
+      drawMathRuns(
+        ctx,
+        cosRuns,
+        (circleCx + qx) / 2,
+        circleCy + (sinT >= 0 ? 16 : -16),
+        theme.accentCyan,
+        theme.labelBg,
+        12,
+      );
+      drawMathRuns(
+        ctx,
+        sinRuns,
+        qx + (cosT >= 0 ? (isScaledAmp ? 28 : 22) : -(isScaledAmp ? 28 : 22)),
+        (circleCy + qy) / 2,
         theme.accentRose,
-        { font: '600 11px ui-monospace, monospace', align: 'center' },
+        theme.labelBg,
+        12,
       );
 
-      // Draggable point P on unit circle
+      // Subtle marker on unit circle P when A ≠ 1, main draggable handle on active point Q
+      if (isScaledAmp) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = theme.primary;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = theme.background;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.beginPath();
-      ctx.arc(px, py, 7, 0, Math.PI * 2);
-      ctx.fillStyle = theme.primary;
+      ctx.arc(qx, qy, 7, 0, Math.PI * 2);
+      ctx.fillStyle = isScaledAmp ? theme.accentRose : theme.primary;
       ctx.fill();
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = theme.background;
@@ -383,22 +505,19 @@ export default function TrigUnitCircleLab() {
       ctx.stroke();
       ctx.restore();
 
-      // π tick labels on wave x-axis
+      // Vertical π fraction tick labels on wave x-axis (zero slash text!)
       ctx.save();
-      ctx.font = '11px ui-monospace, SFMono-Regular, monospace';
-      ctx.fillStyle = theme.tickText;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      const labels = ['0', 'π/2', 'π', '3π/2', '2π', '5π/2', '3π', '7π/2', '4π'];
       for (let k = 0; k <= 8; k++) {
-        const sx = waveToScreenX(k * (Math.PI / 2));
+        const val = k * (Math.PI / 2);
+        const sx = waveToScreenX(val);
         ctx.beginPath();
         ctx.moveTo(sx, circleCy - 3);
         ctx.lineTo(sx, circleCy + 3);
         ctx.strokeStyle = theme.axis;
         ctx.stroke();
         if (k === 0 || k % 2 === 0 || waveW > 420) {
-          ctx.fillText(labels[k], sx, circleCy + 6);
+          const parts = formatPiTickParts(val, 2, 1);
+          drawVerticalPiFraction(ctx, sx, circleCy + 6, parts, theme.tickText, 11);
         }
       }
       ctx.restore();
@@ -473,8 +592,8 @@ export default function TrigUnitCircleLab() {
           ctx.setLineDash([5, 4]);
           ctx.globalAlpha = 0.75;
           ctx.beginPath();
-          if (mode === 'sin' && omega === 1 && Math.abs(phi) < 0.02 && Math.abs(amplitude - 1) < 0.02) {
-            ctx.moveTo(px, py);
+          if (mode === 'sin' && omega === 1 && Math.abs(phi) < 0.02) {
+            ctx.moveTo(qx, qy);
             ctx.lineTo(curWaveX, curWaveY);
           } else {
             ctx.moveTo(waveLeft, curWaveY);
@@ -502,16 +621,16 @@ export default function TrigUnitCircleLab() {
         }
       }
 
-      // Connect vertical projection directly when sin mode matches scaled circle
-      if (mode === 'sin' && !(omega === 1 && Math.abs(phi) < 0.02 && Math.abs(amplitude - 1) < 0.02)) {
+      // Connect vertical projection directly when sin mode has phase shift/freq change
+      if (mode === 'sin' && !(omega === 1 && Math.abs(phi) < 0.02)) {
         ctx.save();
         ctx.strokeStyle = theme.accentRose;
         ctx.lineWidth = 1;
         ctx.setLineDash([3, 4]);
         ctx.globalAlpha = 0.45;
         ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(splitX, py);
+        ctx.moveTo(qx, qy);
+        ctx.lineTo(splitX, qy);
         ctx.stroke();
         ctx.restore();
       }
@@ -584,8 +703,27 @@ export default function TrigUnitCircleLab() {
             value={theta}
             min={0}
             max={Math.PI * 4}
-            step={0.01}
-            valueLabel={`${radToDeg(theta).toFixed(1)}°`}
+            step={Math.PI / 36}
+            snapStep={Math.PI / 36}
+            valueLabel={formatDegBadgeLabel(theta)}
+            editValue={radToDeg(theta)}
+            editMin={0}
+            editMax={720}
+            editDecimals={0}
+            onCommitEdit={(deg) => {
+              setPlaying(false);
+              setTheta(degToRad(deg));
+            }}
+            onCommitPiRad={(rad) => {
+              setPlaying(false);
+              setTheta(Math.max(0, Math.min(Math.PI * 4, rad)));
+            }}
+            valueExtra={
+              <MathFormula
+                latex={formatDegAndRadLatex(theta, { degDecimals: 1 })}
+                className="text-[11px]"
+              />
+            }
             accentColor="#2563eb"
             minLabel="0"
             maxLabel="4π"
@@ -629,7 +767,20 @@ export default function TrigUnitCircleLab() {
             min={-Math.PI}
             max={Math.PI}
             step={Math.PI / 12}
-            valueLabel={`${radToDeg(phi).toFixed(0)}°`}
+            snapStep={Math.PI / 12}
+            valueLabel={formatDegBadgeLabel(phi)}
+            editValue={radToDeg(phi)}
+            editMin={-180}
+            editMax={180}
+            editDecimals={0}
+            onCommitEdit={(deg) => setPhi(degToRad(deg))}
+            onCommitPiRad={(rad) => setPhi(Math.max(-Math.PI, Math.min(Math.PI, rad)))}
+            valueExtra={
+              <MathFormula
+                latex={formatDegAndRadLatex(phi, { degDecimals: 0 })}
+                className="text-[11px]"
+              />
+            }
             accentColor="#0891b2"
             minLabel="-π"
             maxLabel="π"
@@ -664,7 +815,9 @@ export default function TrigUnitCircleLab() {
           </div>
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded-lg bg-[var(--bg-elevated)] px-2.5 py-2 border border-[var(--border-subtle)]">
-              <MathFormula latex={`\\theta \\approx ${formatPiLatex(theta)}`} />
+              <MathFormula
+                latex={`\\theta ${formatRadAsPiFractionLatex(theta).startsWith('\\approx') ? '' : '= '}${formatRadAsPiFractionLatex(theta)}`}
+              />
             </div>
             <div className="rounded-lg bg-[var(--bg-elevated)] px-2.5 py-2 border border-[var(--border-subtle)]">
               <MathFormula latex={`T = ${trigState.period.toFixed(2)}`} />
@@ -692,7 +845,7 @@ export default function TrigUnitCircleLab() {
           </p>
           <p>
             当 <strong>A</strong> 放大波形纵向起伏、<strong>ω</strong> 压缩水平周期、<strong>φ</strong> 左右平移初相时，
-            周期公式始终满足 <MathFormula latex={mode === 'tan' ? 'T=\\pi/\\omega' : 'T=2\\pi/\\omega'} />。
+            周期公式始终满足 <MathFormula latex={mode === 'tan' ? 'T=\\frac{\\pi}{\\omega}' : 'T=\\frac{2\\pi}{\\omega}'} />。
           </p>
         </>
       }

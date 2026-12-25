@@ -7,13 +7,17 @@ import { useTheme } from '../context/ThemeContext';
 import { Canvas2D } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, type Viewport2D } from '../engines/canvas2d/coordinate';
 import type { DrawHelpers } from '../engines/canvas2d/draw';
+import { AutoParamSliders, FormulaInput, useAutoParams } from '../components/FormulaInput';
 import {
   INTEGRATION_FUNCTIONS,
   computeFtcState,
   computeRiemannSum,
   getIntegrationFunction,
+  type IntegrationFunction,
   type RiemannMethod,
 } from '../math/integration';
+import { formatRadianBoundLatex } from '../math/angleFormat';
+import { parseExpression } from '../math/expression';
 
 const METHOD_OPTIONS: Array<{ id: RiemannMethod; label: string }> = [
   { id: 'left', label: '左矩形' },
@@ -28,10 +32,50 @@ const MIN_AB_GAP = 0.2;
 export default function RiemannFtcLab() {
   const { isDark } = useTheme();
   const [fnId, setFnId] = useState<string>('cubic_wave');
-  const fn = useMemo(() => getIntegrationFunction(fnId), [fnId]);
+  const [customExpr, setCustomExpr] = useState<string>('sin(k*x) + 1.2');
+  const parsedCustom = useMemo(
+    () => parseExpression(customExpr, { variables: ['x'] }),
+    [customExpr],
+  );
+  const autoParams = useAutoParams(
+    parsedCustom.ok ? parsedCustom.expr.params : [],
+    parsedCustom.ok && fnId === 'custom',
+  );
+  const activeParamValues = autoParams.values;
+
+  const fn: IntegrationFunction = useMemo(() => {
+    if (fnId !== 'custom') return getIntegrationFunction(fnId);
+    const compiled = parsedCustom.ok ? parsedCustom.expr : null;
+    return {
+      id: 'custom',
+      name: '自定义 f(x)',
+      latex: compiled ? `f(x) = ${compiled.latex}` : 'f(x) = \\text{（语法待修正）}',
+      antiderivativeLatex: null,
+      f: (x: number) =>
+        compiled ? compiled.evaluate({ ...activeParamValues, x }) : Number.NaN,
+      domain: [-4.0, 5.0],
+      defaultA: -1.0,
+      defaultB: 3.0,
+      defaultX: 1.2,
+      yCenter: 0.8,
+      fyCenter: 1.4,
+    };
+  }, [fnId, parsedCustom, activeParamValues]);
 
   const [method, setMethod] = useState<RiemannMethod>('midpoint');
   const [n, setN] = useState<number>(16);
+  const isTrigActive =
+    fnId === 'custom'
+      ? /\b(sin|cos|tan)\b/i.test(customExpr)
+      : /\\(sin|cos|tan)\b/.test(fn.latex);
+  const [xAxisUnit, setXAxisUnit] = useState<'number' | 'pi'>(() => (isTrigActive ? 'pi' : 'number'));
+  const prevIsTrigRef = useRef<boolean>(isTrigActive);
+  useEffect(() => {
+    if (prevIsTrigRef.current !== isTrigActive) {
+      prevIsTrigRef.current = isTrigActive;
+      setXAxisUnit(isTrigActive ? 'pi' : 'number');
+    }
+  }, [isTrigActive]);
   const [a, setA] = useState<number>(fn.defaultA);
   const [b, setB] = useState<number>(fn.defaultB);
   const [x, setX] = useState<number>(fn.defaultX);
@@ -71,7 +115,14 @@ export default function RiemannFtcLab() {
         const x0 = dMin + i * h;
         const xm = x0 + 0.5 * h;
         const x1 = x0 + h;
-        prefix[i + 1] = prefix[i] + (h / 6) * (fn.f(x0) + 4 * fn.f(xm) + fn.f(x1));
+        const f0 = fn.f(x0);
+        const fm = fn.f(xm);
+        const f1 = fn.f(x1);
+        const delta =
+          Number.isFinite(f0) && Number.isFinite(fm) && Number.isFinite(f1)
+            ? (h / 6) * (f0 + 4 * fm + f1)
+            : 0;
+        prefix[i + 1] = prefix[i] + delta;
       }
     }
 
@@ -132,9 +183,18 @@ export default function RiemannFtcLab() {
   const ftc = useMemo(() => computeFtcState(fn, a, x, dx), [fn, a, x, dx]);
 
   const handleSelectFunction = useCallback((id: string) => {
-    const nextFn = getIntegrationFunction(id);
     setSweeping(false);
     setFnId(id);
+    if (id === 'custom') {
+      setA(-1.0);
+      setB(3.0);
+      setX(1.2);
+      setSharedX({ centerX: 1.0, scaleX: 72 });
+      setTopY({ centerY: 0.8, scaleY: 60 });
+      setBottomY({ centerY: 1.4, scaleY: 46 });
+      return;
+    }
+    const nextFn = getIntegrationFunction(id);
     setA(nextFn.defaultA);
     setB(nextFn.defaultB);
     setX(nextFn.defaultX);
@@ -359,14 +419,6 @@ export default function RiemannFtcLab() {
         align: 'right',
         font: '600 11px ui-monospace, monospace',
       });
-
-      helpers.drawScreenLabel(
-        '累积面积函数 F(x) = ∫ₐˣ f(t)dt · 切线斜率 F\'(x) = f(x)',
-        14,
-        20,
-        theme.tickText,
-        { font: '600 11px system-ui, sans-serif', bg: false },
-      );
     },
     [a, x, antiderivativeTable, evalAccumulation, ftc],
   );
@@ -384,6 +436,9 @@ export default function RiemannFtcLab() {
               onViewportChange={handleTopViewportChange}
               onReset={handleResetView}
               isDark={isDark}
+              showPiToggle
+              xAxisUnit={xAxisUnit}
+              onXAxisUnitChange={setXAxisUnit}
               onDraw={drawTop}
               testId="riemann-top-canvas"
               toolbarExtra={
@@ -410,9 +465,13 @@ export default function RiemannFtcLab() {
               onReset={handleResetView}
               isDark={isDark}
               showToolbar={false}
+              xAxisUnit={xAxisUnit}
               onDraw={drawBottom}
               testId="riemann-bottom-canvas"
             />
+            <div className="pointer-events-none absolute left-3 top-2 rounded-md border border-[var(--border-subtle)]/70 bg-[var(--bg-surface)]/85 px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] backdrop-blur">
+              累积面积函数 <MathFormula latex="F(x) = \int_a^x f(t)\,dt" /> · 切线斜率 <MathFormula latex="F'(x) = f(x)" />
+            </div>
           </div>
         </div>
       }
@@ -425,7 +484,7 @@ export default function RiemannFtcLab() {
                 type="button"
                 onClick={() => handleSelectFunction(item.id)}
                 className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
-                  item.id === fn.id
+                  item.id === fnId
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                 }`}
@@ -433,7 +492,33 @@ export default function RiemannFtcLab() {
                 {item.name}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => handleSelectFunction('custom')}
+              className={`col-span-2 rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
+                fnId === 'custom'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              自定义函数 f(x)（支持数学键盘与参数）
+            </button>
           </div>
+
+          {fnId === 'custom' && (
+            <div className="space-y-2.5">
+              <FormulaInput
+                id="riemann-custom-expr"
+                label="自定义被积函数 f(x)"
+                value={customExpr}
+                onChange={setCustomExpr}
+                latexPreview={parsedCustom.ok ? `f(x) = ${parsedCustom.expr.latex}` : null}
+                error={parsedCustom.ok ? null : parsedCustom.error}
+                activeVariables={['x']}
+              />
+              <AutoParamSliders controller={autoParams} />
+            </div>
+          )}
 
           <div className="grid grid-cols-4 gap-1">
             {METHOD_OPTIONS.map((opt) => (
@@ -489,8 +574,15 @@ export default function RiemannFtcLab() {
             value={a}
             min={fn.domain[0]}
             max={fn.domain[1] - MIN_AB_GAP}
-            step={0.05}
+            step={xAxisUnit === 'pi' ? Math.PI / 12 : 0.05}
+            snapStep={xAxisUnit === 'pi' ? Math.PI / 12 : undefined}
+            editDecimals={2}
             valueLabel={a.toFixed(2)}
+            valueExtra={
+              xAxisUnit === 'pi' ? (
+                <MathFormula latex={`a ${formatRadianBoundLatex(a).startsWith('\\approx') ? '' : '= '}${formatRadianBoundLatex(a)}`} className="text-[11px]" />
+              ) : undefined
+            }
             accentColor="#0891b2"
             onChange={(val) => {
               const nextA = Math.min(val, b - MIN_AB_GAP);
@@ -505,8 +597,15 @@ export default function RiemannFtcLab() {
             value={b}
             min={fn.domain[0] + MIN_AB_GAP}
             max={fn.domain[1]}
-            step={0.05}
+            step={xAxisUnit === 'pi' ? Math.PI / 12 : 0.05}
+            snapStep={xAxisUnit === 'pi' ? Math.PI / 12 : undefined}
+            editDecimals={2}
             valueLabel={b.toFixed(2)}
+            valueExtra={
+              xAxisUnit === 'pi' ? (
+                <MathFormula latex={`b ${formatRadianBoundLatex(b).startsWith('\\approx') ? '' : '= '}${formatRadianBoundLatex(b)}`} className="text-[11px]" />
+              ) : undefined
+            }
             accentColor="#0891b2"
             onChange={(val) => {
               const nextB = Math.max(val, a + MIN_AB_GAP);
@@ -516,13 +615,20 @@ export default function RiemannFtcLab() {
 
           <SliderControl
             id="riemann-x"
-            label="FTC 动点"
+            label="积分上限动点"
             symbol="x"
             value={Math.min(x, maxAllowedX)}
             min={fn.domain[0]}
             max={maxAllowedX}
-            step={0.02}
+            step={xAxisUnit === 'pi' ? Math.PI / 12 : 0.02}
+            snapStep={xAxisUnit === 'pi' ? Math.PI / 12 : undefined}
+            editDecimals={2}
             valueLabel={x.toFixed(2)}
+            valueExtra={
+              xAxisUnit === 'pi' ? (
+                <MathFormula latex={`x ${formatRadianBoundLatex(x).startsWith('\\approx') ? '' : '= '}${formatRadianBoundLatex(x)}`} className="text-[11px]" />
+              ) : undefined
+            }
             accentColor="#059669"
             onChange={(val) => {
               setSweeping(false);
@@ -578,14 +684,16 @@ export default function RiemannFtcLab() {
               <MathFormula latex={fn.antiderivativeLatex} displayMode />
             ) : (
               <div className="text-center text-[11px] text-[var(--text-muted)]">
-                无初等原函数（采用 240 区间辛普森积分作为精确参考）
+                {fnId === 'custom'
+                  ? '自定义数值积分模式（采用自适应辛普森积分作为精确参考）'
+                  : '采用 240 区间辛普森积分作为精确参考'}
               </div>
             )}
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2">
-              <div className="text-[10px] text-[var(--text-muted)]">黎曼近似和 Sₙ</div>
+              <div className="text-[10px] text-[var(--text-muted)]">黎曼近似和 S<sub>n</sub></div>
               <div className="font-mono text-sm font-bold text-blue-600 dark:text-blue-400 tabular-nums">
                 {riemann.sum.toFixed(5)}
               </div>
@@ -621,7 +729,7 @@ export default function RiemannFtcLab() {
             中点法与梯形法在光滑函数上的收敛阶通常显著高于左右端点矩形。
           </p>
           <p>
-            微积分基本定理（FTC）：金色微元条带面积 <MathFormula latex="\Delta F \approx f(x)\Delta x" />，
+            微积分基本定理：金色微元条带面积 <MathFormula latex="\Delta F \approx f(x)\Delta x" />，
             即下方累积函数 <MathFormula latex="F(x)" /> 的割线斜率在 <MathFormula latex="\Delta x \to 0" /> 时收敛到高度 <MathFormula latex="f(x)" />。
           </p>
         </>

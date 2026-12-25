@@ -1,4 +1,9 @@
 import {
+  computePiGridStep,
+  formatPiTickParts,
+  type PiTickParts,
+} from '../../math/angleFormat';
+import {
   computeGridStep,
   formatTickValue,
   getWorldBounds,
@@ -67,7 +72,7 @@ export function getCanvasTheme(isDark: boolean): CanvasTheme {
 export interface DrawHelpers {
   theme: CanvasTheme;
   toScreen: (wx: number, wy: number) => Vec2;
-  drawGrid: (options?: { showMinor?: boolean; stepX?: number; stepY?: number }) => void;
+  drawGrid: (options?: { showMinor?: boolean; stepX?: number; stepY?: number; piGridX?: boolean }) => void;
   drawAxes: (options?: {
     xLabel?: string;
     yLabel?: string;
@@ -143,18 +148,59 @@ export interface DrawHelpers {
   ) => void;
 }
 
-function formatPiTick(value: number): string {
-  const k = Math.round(value / (Math.PI / 2));
-  if (Math.abs(k) === 0) return '0';
-  if (k % 2 === 0) {
-    const m = k / 2;
-    if (m === 1) return 'π';
-    if (m === -1) return '-π';
-    return `${m}π`;
+/**
+ * Draws a true vertical stacked π-fraction tick label on Canvas2D (numerator / bar / denominator)
+ * using math-friendly fonts — never plain-text slash "π/2".
+ */
+export function drawVerticalPiFraction(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  topY: number,
+  parts: PiTickParts,
+  color: string,
+  fontSize = 11,
+): void {
+  const mathFont = `${fontSize}px "KaTeX_Main", "KaTeX_Math", "Cambria Math", "Segoe UI", system-ui, sans-serif`;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.font = mathFont;
+  ctx.textBaseline = 'middle';
+
+  if (parts.denomText === null) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`${parts.sign}${parts.numText}`, cx, topY + 2);
+    ctx.restore();
+    return;
   }
-  if (k === 1) return 'π/2';
-  if (k === -1) return '-π/2';
-  return `${k}π/2`;
+
+  const numW = ctx.measureText(parts.numText).width;
+  const denW = ctx.measureText(parts.denomText).width;
+  const barW = Math.max(numW, denW) + 5;
+  const signW = parts.sign ? ctx.measureText('−').width + 2 : 0;
+  const totalW = signW + barW;
+  const startX = cx - totalW / 2;
+  const barY = topY + fontSize + 1;
+
+  if (parts.sign) {
+    ctx.textAlign = 'left';
+    ctx.fillText('−', startX, barY);
+  }
+
+  const fracCx = startX + signW + barW / 2;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(startX + signW, barY);
+  ctx.lineTo(startX + signW + barW, barY);
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(parts.numText, fracCx, barY - 1.5);
+  ctx.textBaseline = 'top';
+  ctx.fillText(parts.denomText, fracCx, barY + 1.5);
+  ctx.restore();
 }
 
 export function createDrawHelpers(
@@ -163,12 +209,15 @@ export function createDrawHelpers(
   width: number,
   height: number,
   theme: CanvasTheme,
+  defaultPiX = false,
 ): DrawHelpers {
   const toScreen = (wx: number, wy: number) => worldToScreen(wx, wy, viewport, width, height);
   const bounds = getWorldBounds(viewport, width, height);
 
   const drawGrid: DrawHelpers['drawGrid'] = (options = {}) => {
-    const stepX = options.stepX ?? computeGridStep(viewport.scaleX, 72);
+    const usePiX = options.piGridX ?? defaultPiX;
+    const piStep = usePiX ? computePiGridStep(viewport.scaleX, 76) : null;
+    const stepX = options.stepX ?? (piStep ? piStep.stepRad : computeGridStep(viewport.scaleX, 72));
     const stepY = options.stepY ?? computeGridStep(viewport.scaleY, 72);
     const showMinor = options.showMinor ?? true;
 
@@ -211,11 +260,15 @@ export function createDrawHelpers(
 
   const drawAxes: DrawHelpers['drawAxes'] = (options = {}) => {
     const showTicks = options.showTicks ?? true;
+    const usePiX = options.piTicksX ?? defaultPiX;
+    const piStep = usePiX ? computePiGridStep(viewport.scaleX, 76) : null;
     const stepX =
-      options.stepX ?? (options.piTicksX ? Math.PI / 2 : computeGridStep(viewport.scaleX, 72));
+      options.stepX ?? (piStep ? piStep.stepRad : computeGridStep(viewport.scaleX, 72));
     const stepY = options.stepY ?? computeGridStep(viewport.scaleY, 72);
     const origin = toScreen(0, 0);
-    const xAxisY = Math.min(height - 20, Math.max(20, origin.y));
+    // Reserve generous bottom padding for two-line vertical π fractions so denominators never clip
+    const bottomReserve = usePiX ? 34 : 20;
+    const xAxisY = Math.min(height - bottomReserve, Math.max(20, origin.y));
     const yAxisX = Math.min(width - 20, Math.max(24, origin.x));
 
     ctx.save();
@@ -267,8 +320,16 @@ export function createDrawHelpers(
         ctx.moveTo(sx, origin.y - 3);
         ctx.lineTo(sx, origin.y + 3);
         ctx.stroke();
-        const label = options.piTicksX ? formatPiTick(x) : formatTickValue(x, stepX);
-        ctx.fillText(label, sx, Math.min(height - 14, xAxisY + 5));
+        if (usePiX && piStep) {
+          const tickDenom = options.stepX ? 2 : piStep.denom;
+          const tickNum = options.stepX ? Math.max(1, Math.round((options.stepX * 2) / Math.PI)) : piStep.numPerStep;
+          const parts = formatPiTickParts(x, tickDenom, tickNum);
+          if (parts.numText !== '0') {
+            drawVerticalPiFraction(ctx, sx, Math.min(height - 30, xAxisY + 5), parts, theme.tickText, 11);
+          }
+        } else {
+          ctx.fillText(formatTickValue(x, stepX), sx, Math.min(height - 14, xAxisY + 5));
+        }
       }
 
       ctx.textAlign = 'right';

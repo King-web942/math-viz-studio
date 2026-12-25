@@ -7,6 +7,7 @@ import { useTheme } from '../context/ThemeContext';
 import { Canvas2D } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, type Viewport2D } from '../engines/canvas2d/coordinate';
 import type { DrawHelpers } from '../engines/canvas2d/draw';
+import { degToRad, formatDegAndRadLatex, formatDegBadgeLabel, radToDeg } from '../math/angleFormat';
 import {
   computeConicGeometry,
   computeConicVerification,
@@ -31,7 +32,7 @@ export default function ConicEccentricityLab() {
   const { isDark } = useTheme();
   const [eccentricity, setEccentricity] = useState<number>(0.6);
   const [semiLatus, setSemiLatus] = useState<number>(1.8);
-  const [pointAngle, setPointAngle] = useState<number>(1.05);
+  const [pointAngle, setPointAngle] = useState<number>(Math.PI / 3);
   const [showDirectrix, setShowDirectrix] = useState<boolean>(true);
   const [showAsymptotes, setShowAsymptotes] = useState<boolean>(true);
   const [showVerification, setShowVerification] = useState<boolean>(true);
@@ -299,8 +300,27 @@ export default function ConicEccentricityLab() {
             value={pointAngle}
             min={-Math.PI}
             max={Math.PI}
-            step={0.02}
-            valueLabel={`${((pointAngle * 180) / Math.PI).toFixed(0)}°`}
+            step={Math.PI / 36}
+            snapStep={Math.PI / 36}
+            valueLabel={formatDegBadgeLabel(pointAngle)}
+            editValue={radToDeg(pointAngle)}
+            editMin={-180}
+            editMax={180}
+            editDecimals={0}
+            onCommitEdit={(deg) => {
+              setPlaying(false);
+              setPointAngle(degToRad(deg));
+            }}
+            onCommitPiRad={(rad) => {
+              setPlaying(false);
+              setPointAngle(Math.max(-Math.PI, Math.min(Math.PI, rad)));
+            }}
+            valueExtra={
+              <MathFormula
+                latex={formatDegAndRadLatex(pointAngle, { degDecimals: 0 })}
+                className="text-[11px]"
+              />
+            }
             accentColor="#059669"
             minLabel="-π"
             maxLabel="π"
@@ -336,7 +356,7 @@ export default function ConicEccentricityLab() {
                 onChange={(e) => setShowVerification(e.target.checked)}
                 className="accent-[var(--accent)]"
               />
-              显示 |PF₁| / |PH| 验证线段
+              <span>显示 |PF<sub>1</sub>| / |PH| 验证线段</span>
             </label>
           </div>
         </>
@@ -361,7 +381,7 @@ export default function ConicEccentricityLab() {
           ) : (
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs text-[var(--text-secondary)]">
               {conic.kind === 'circle'
-                ? 'e = 0 时准线位于无穷远处，曲线为以 F₁ 为圆心、半径为 p 的圆。'
+                ? <>e = 0 时准线位于无穷远处，曲线为以 F<sub>1</sub> 为圆心、半径为 p 的圆。</>
                 : '当前动点接近渐近方向，请微调极角 θ 观察有限验证线段。'}
             </div>
           )}

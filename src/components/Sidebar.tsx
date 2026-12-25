@@ -211,7 +211,13 @@ export const Sidebar = forwardRef<SidebarHandle, SidebarProps>(function Sidebar(
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-xs font-semibold leading-snug">
-                                  {lab.title}
+                                  {lab.id === 'complex-euler-plane' ? (
+                                    <>
+                                      {lab.title} <span className="font-serif italic">e<sup className="text-[9px]">iθ</sup></span>
+                                    </>
+                                  ) : (
+                                    lab.title
+                                  )}
                                 </span>
                                 <span
                                   className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${

@@ -176,7 +176,13 @@ export function App() {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="truncate text-sm font-bold text-[var(--text-primary)] sm:text-base">
-                    {activeLab.title}
+                    {activeLab.id === 'complex-euler-plane' ? (
+                      <>
+                        {activeLab.title} <span className="font-serif italic">e<sup className="text-[11px]">iθ</sup></span>
+                      </>
+                    ) : (
+                      activeLab.title
+                    )}
                   </h1>
                   <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
                     {activeLab.category}

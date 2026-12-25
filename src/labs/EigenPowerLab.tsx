@@ -11,6 +11,7 @@ import {
   type Viewport2D,
 } from '../engines/canvas2d/coordinate';
 import type { DrawHelpers } from '../engines/canvas2d/draw';
+import { degToRad, formatDegAndRadLatex } from '../math/angleFormat';
 import {
   EIGEN_PRESETS,
   analyzeEigen2x2,
@@ -505,7 +506,7 @@ export default function EigenPowerLab() {
                 <button
                   type="button"
                   onClick={() => setPointerMode('place')}
-                  title="点击/拖拽画布直接放置初始向量 v₀"
+                  title="点击/拖拽画布直接放置初始向量 v0"
                   className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
                     pointerMode === 'place'
                       ? 'bg-[var(--accent)] text-white'
@@ -513,12 +514,12 @@ export default function EigenPowerLab() {
                   }`}
                 >
                   <MousePointerClick className="h-3.5 w-3.5" />
-                  设 v₀
+                  <span>设 v<sub>0</sub></span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPointerMode('pan')}
-                  title="拖拽平移画布（点击空白处或拖动 v₀ 箭头可改向量）"
+                  title="拖拽平移画布（点击空白处或拖动 v0 箭头可改向量）"
                   className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
                     pointerMode === 'pan'
                       ? 'bg-[var(--accent)] text-white'
@@ -537,7 +538,7 @@ export default function EigenPowerLab() {
         <>
           <div className="space-y-1.5">
             <div className="text-[11px] font-medium text-[var(--text-muted)]">
-              矩阵 A (2×2) · 画布点击或拖动端点可改 v₀
+              矩阵 A (2×2) · 画布点击或拖动端点可改 v<sub>0</sub>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               {draft.map((row, r) =>
@@ -671,7 +672,7 @@ export default function EigenPowerLab() {
               className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              重置 v₀
+              <span>重置 v<sub>0</sub></span>
             </button>
           </div>
 
@@ -708,7 +709,7 @@ export default function EigenPowerLab() {
                 latex={
                   currentStep.angleDiffDeg === null
                     ? '\\Delta\\theta = \\text{—}'
-                    : `\\Delta\\theta = ${currentStep.angleDiffDeg.toFixed(2)}^\\circ`
+                    : `\\Delta\\theta = ${formatDegAndRadLatex(degToRad(currentStep.angleDiffDeg), { degDecimals: 2 })}`
                 }
               />
             </div>

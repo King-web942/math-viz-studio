@@ -141,12 +141,12 @@ export const SUBSTITUTION_CASES: readonly SubstitutionCase[] = [
     uDomain: [0, Math.PI / 2],
     uSliceWindow: [0, Math.PI / 2],
     totalExact: Math.PI / 2,
-    totalLatex: '\\int_0^1 \\frac{1}{\\sqrt{1-x^2}}\\,dx = \\int_0^{\\pi/2} 1\\,du = \\frac{\\pi}{2}',
+    totalLatex: '\\int_0^1 \\frac{1}{\\sqrt{1-x^2}}\\,dx = \\int_0^{\\frac{\\pi}{2}} 1\\,du = \\frac{\\pi}{2}',
     transformLatex: 'x = \\sin u,\\quad dx = \\cos u\\,du',
     fLatex: 'f(x) = \\frac{1}{\\sqrt{1-x^2}}',
     gLatex: 'g(u) = 1',
     jacobianLatex: '\\left|\\frac{dx}{du}\\right| = \\cos u',
-    note: '在瑕点 x = 1⁻ 处 f(x) 飙升至 +∞，而三角代换的雅可比 cos u 同步趋于 0，刚好抵消奇性，还原为有限矩形面积 π/2。',
+    note: '在瑕点 x = 1 左侧附近被积函数飙升至正无穷，而三角代换的雅可比 cos u 同步趋于 0，刚好抵消奇性，还原为有限矩形面积。',
     f: (x) => {
       const inside = 1 - x * x;
       return inside <= 1e-6 ? Number.POSITIVE_INFINITY : 1 / Math.sqrt(inside);

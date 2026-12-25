@@ -1,3 +1,5 @@
+import { formatTaylorCoeffMagnitudeLatex } from './expression';
+
 export interface TaylorFunctionDef {
   id: string;
   name: string;
@@ -174,9 +176,9 @@ export function formatTaylorPolynomialLatex(
 
   for (let k = 0; k <= order; k++) {
     const c = fn.coeff(x0, k);
-    if (Math.abs(c) < 1e-4) continue;
+    if (Math.abs(c) < 1e-12) continue;
     const sign = terms.length === 0 ? (c < 0 ? '-' : '') : c < 0 ? ' - ' : ' + ';
-    const mag = Math.abs(c).toFixed(k === 0 ? 2 : 3).replace(/\.?0+$/, '');
+    const mag = formatTaylorCoeffMagnitudeLatex(Math.abs(c));
     if (k === 0) {
       terms.push(`${sign}${mag || '0'}`);
     } else if (k === 1) {

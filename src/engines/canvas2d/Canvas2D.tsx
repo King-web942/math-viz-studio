@@ -27,6 +27,11 @@ export interface Canvas2DProps {
   allowPanZoom?: boolean;
   showToolbar?: boolean;
   showCoords?: boolean;
+  /** Optional x-axis tick mode toggle button ('π') in the top-right toolbar. */
+  showPiToggle?: boolean;
+  xAxisUnit?: 'number' | 'pi';
+  defaultXAxisUnit?: 'number' | 'pi';
+  onXAxisUnitChange?: (unit: 'number' | 'pi') => void;
   toolbarExtra?: ReactNode;
   minScale?: number;
   maxScale?: number;
@@ -38,11 +43,14 @@ export interface Canvas2DProps {
     width: number,
     height: number,
     showGrid: boolean,
+    xAxisUnit: 'number' | 'pi',
   ) => void;
   /** Return true to consume the pointer down event (e.g., dragging a geometric handle). */
   onCustomPointerDown?: (info: Canvas2DPointerContext) => boolean;
   onCustomPointerMove?: (info: Canvas2DPointerContext) => void;
   onCustomPointerUp?: () => void;
+  /** Optional non-dragging hover listener (receives null on pointer leave). */
+  onPointerHover?: (info: Canvas2DPointerContext | null) => void;
   onReset?: () => void;
   testId?: string;
 }
@@ -56,6 +64,10 @@ export function Canvas2D({
   allowPanZoom = true,
   showToolbar = true,
   showCoords = true,
+  showPiToggle = false,
+  xAxisUnit: controlledXAxisUnit,
+  defaultXAxisUnit = 'number',
+  onXAxisUnitChange,
   toolbarExtra,
   minScale = 14,
   maxScale = 420,
@@ -64,15 +76,24 @@ export function Canvas2D({
   onCustomPointerDown,
   onCustomPointerMove,
   onCustomPointerUp,
+  onPointerHover,
   onReset,
   testId,
 }: Canvas2DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [internalViewport, setInternalViewport] = useState<Viewport2D>(initialViewport);
+  const [internalXAxisUnit, setInternalXAxisUnit] = useState<'number' | 'pi'>(defaultXAxisUnit);
   const [showGrid, setShowGrid] = useState(initialShowGrid);
   const [cursorWorld, setCursorWorld] = useState<Vec2 | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+
+  const activeXAxisUnit = controlledXAxisUnit ?? internalXAxisUnit;
+  const toggleXAxisUnit = useCallback(() => {
+    const next: 'number' | 'pi' = activeXAxisUnit === 'pi' ? 'number' : 'pi';
+    if (onXAxisUnitChange) onXAxisUnitChange(next);
+    else setInternalXAxisUnit(next);
+  }, [activeXAxisUnit, onXAxisUnitChange]);
 
   const activeViewport = controlledViewport ?? internalViewport;
   const viewportRef = useRef(activeViewport);
@@ -119,9 +140,16 @@ export function Canvas2D({
     ctx.fillStyle = theme.background;
     ctx.fillRect(0, 0, width, height);
 
-    const helpers = createDrawHelpers(ctx, viewportRef.current, width, height, theme);
-    onDrawRef.current(ctx, viewportRef.current, helpers, width, height, showGrid);
-  }, [isDark, showGrid]);
+    const helpers = createDrawHelpers(
+      ctx,
+      viewportRef.current,
+      width,
+      height,
+      theme,
+      activeXAxisUnit === 'pi',
+    );
+    onDrawRef.current(ctx, viewportRef.current, helpers, width, height, showGrid, activeXAxisUnit);
+  }, [isDark, showGrid, activeXAxisUnit]);
 
   // Observe container resize for crisp DPR scaling
   useEffect(() => {
@@ -146,7 +174,7 @@ export function Canvas2D({
   // Paint immediately when layout or draw inputs change (zero blank-frame flicker)
   useEffect(() => {
     paint();
-  }, [size, activeViewport, isDark, showGrid, onDraw, paint]);
+  }, [size, activeViewport, isDark, showGrid, activeXAxisUnit, onDraw, paint]);
 
   // Wheel zoom listener (non-passive so scrolling inside canvas zooms cleanly)
   useEffect(() => {
@@ -220,7 +248,10 @@ export function Canvas2D({
       const dy = info.screen.y - lastPointerRef.current.y;
       lastPointerRef.current = info.screen;
       commitViewport(panByPixels(viewportRef.current, dx, dy));
+      return;
     }
+
+    onPointerHover?.(info);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -235,6 +266,7 @@ export function Canvas2D({
 
   const handlePointerLeave = () => {
     setCursorWorld(null);
+    onPointerHover?.(null);
   };
 
   const handleReset = () => {
@@ -284,6 +316,22 @@ export function Canvas2D({
       {showToolbar && (
         <div className="pointer-events-auto absolute right-3 top-3 flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 p-1 shadow-sm backdrop-blur-sm">
           {toolbarExtra}
+          {showPiToggle && (
+            <button
+              type="button"
+              onClick={toggleXAxisUnit}
+              title={activeXAxisUnit === 'pi' ? '切回十进制横轴刻度' : '切换横轴为 π 弧度刻度'}
+              aria-label={activeXAxisUnit === 'pi' ? '切回十进制横轴刻度' : '切换横轴为 π 弧度刻度'}
+              aria-pressed={activeXAxisUnit === 'pi'}
+              className={`inline-flex h-[26px] min-w-[26px] items-center justify-center rounded-lg px-1.5 font-serif text-xs font-bold transition ${
+                activeXAxisUnit === 'pi'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              π
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowGrid((prev) => !prev)}

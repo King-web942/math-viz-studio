@@ -388,7 +388,7 @@ export default function NullspaceSystemLab() {
         ? '一维直线：过原点的交线'
         : solution.nullity === 2
           ? '二维平面：过原点的公共平面'
-          : '全三维空间 ℝ³（零约束）';
+          : <span>全三维空间 <MathFormula latex="\mathbb{R}^3" />（零约束）</span>;
 
   const varNames = ['x_1', 'x_2', 'x_3'];
 

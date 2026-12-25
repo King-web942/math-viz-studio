@@ -30,15 +30,27 @@ const EXPECTED_PHASE3_IDS = [
   'svd-geometry',
 ] as const;
 
+const EXPECTED_PHASE4_IDS = [
+  'epsilon-delta-squeeze',
+  'multi-plot-board',
+  'area-solid-revolution',
+  'complex-euler-plane',
+] as const;
+
 describe('lab registry', () => {
-  it('contains valid unique metadata for all 13 labs across Phase 1-3', () => {
+  it('contains valid unique metadata for all 17 labs across Phase 1-4', () => {
     const result = validateLabRegistry(LAB_METADATA);
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
-    expect(LAB_METADATA).toHaveLength(13);
+    expect(LAB_METADATA).toHaveLength(17);
 
     const ids = LAB_METADATA.map((lab) => lab.id);
-    for (const id of [...EXPECTED_PHASE1_IDS, ...EXPECTED_PHASE2_IDS, ...EXPECTED_PHASE3_IDS]) {
+    for (const id of [
+      ...EXPECTED_PHASE1_IDS,
+      ...EXPECTED_PHASE2_IDS,
+      ...EXPECTED_PHASE3_IDS,
+      ...EXPECTED_PHASE4_IDS,
+    ]) {
       expect(ids).toContain(id);
     }
   });
@@ -69,11 +81,25 @@ describe('lab registry', () => {
     expect(result.errors.length).toBeGreaterThanOrEqual(4);
   });
 
-  it('filters labs by keyword and category accurately across all 3 phases', () => {
-    expect(filterLabs(LAB_METADATA, '', '全部')).toHaveLength(13);
-    expect(filterLabs(LAB_METADATA, '', '初高中基础')).toHaveLength(3);
-    expect(filterLabs(LAB_METADATA, '', '大学微积分')).toHaveLength(6);
+  it('filters labs by keyword and category accurately across all 4 phases', () => {
+    expect(filterLabs(LAB_METADATA, '', '全部')).toHaveLength(17);
+    expect(filterLabs(LAB_METADATA, '', '初高中基础')).toHaveLength(5);
+    expect(filterLabs(LAB_METADATA, '', '大学微积分')).toHaveLength(8);
     expect(filterLabs(LAB_METADATA, '', '线性代数')).toHaveLength(4);
+
+    // Phase 4 keyword search
+    expect(filterLabs(LAB_METADATA, '夹逼', '全部').map((l) => l.id)).toEqual([
+      'epsilon-delta-squeeze',
+    ]);
+    expect(filterLabs(LAB_METADATA, '旋转体', '全部').map((l) => l.id)).toEqual([
+      'area-solid-revolution',
+    ]);
+    expect(filterLabs(LAB_METADATA, '欧拉公式', '全部').map((l) => l.id)).toEqual([
+      'complex-euler-plane',
+    ]);
+    expect(filterLabs(LAB_METADATA, '多函数', '全部').map((l) => l.id)).toEqual([
+      'multi-plot-board',
+    ]);
 
     // Phase 1 keyword search
     expect(filterLabs(LAB_METADATA, '离心率', '全部').map((l) => l.id)).toEqual([
@@ -81,6 +107,7 @@ describe('lab registry', () => {
     ]);
     expect(filterLabs(LAB_METADATA, 'Three.js', '全部').map((l) => l.id)).toEqual([
       'solid-cross-section-3d',
+      'area-solid-revolution',
     ]);
 
     // Phase 2 keyword search
@@ -113,8 +140,8 @@ describe('lab registry', () => {
     const groups = groupLabsByCategory(LAB_METADATA);
     expect(groups.map((g) => g.category)).toEqual([...LAB_CATEGORIES]);
     expect(groups.map((g) => [g.category, g.items.length])).toEqual([
-      ['初高中基础', 3],
-      ['大学微积分', 6],
+      ['初高中基础', 5],
+      ['大学微积分', 8],
       ['线性代数', 4],
     ]);
   });

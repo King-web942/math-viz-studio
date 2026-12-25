@@ -1,3 +1,5 @@
+import { formatPiMultipleLatex, radToDeg } from './angleFormat';
+
 export type TrigMode = 'sin' | 'cos' | 'tan';
 
 export interface TrigState {
@@ -98,40 +100,12 @@ export function sampleTrigWave(
   return samples;
 }
 
-function gcd(a: number, b: number): number {
-  let x = Math.abs(a);
-  let y = Math.abs(b);
-  while (y !== 0) {
-    const t = x % y;
-    x = y;
-    y = t;
-  }
-  return x || 1;
-}
-
 /**
  * Formats an angle in radians as a clean LaTeX multiple of π when close to kπ/12.
+ * Delegates to angleFormat.ts to guarantee strict vertical \frac{p\pi}{q} output.
  */
 export function formatPiLatex(rad: number, tolerance = 0.02): string {
-  const ratio = rad / Math.PI;
-  if (Math.abs(ratio) < tolerance / Math.PI) return '0';
-  const denom = 12;
-  const num = Math.round(ratio * denom);
-  if (Math.abs(ratio - num / denom) <= tolerance / Math.PI) {
-    if (num === 0) return '0';
-    const d = gcd(num, denom);
-    const sn = num / d;
-    const sd = denom / d;
-    const sign = sn < 0 ? '-' : '';
-    const absN = Math.abs(sn);
-    if (sd === 1) {
-      return absN === 1 ? `${sign}\\pi` : `${sign}${absN}\\pi`;
-    }
-    return absN === 1 ? `${sign}\\frac{\\pi}{${sd}}` : `${sign}\\frac{${absN}\\pi}{${sd}}`;
-  }
-  return rad.toFixed(2);
+  return formatPiMultipleLatex(rad, tolerance, 12);
 }
 
-export function radToDeg(rad: number): number {
-  return (rad * 180) / Math.PI;
-}
+export { radToDeg };

@@ -12,6 +12,7 @@ import {
   formatMatrix2Latex,
   type Matrix2,
 } from '../math/linearTransform';
+import { formatDegAndRadLatex } from '../math/angleFormat';
 import {
   SVD_PRESETS,
   computeSvd2x2,
@@ -456,7 +457,7 @@ export default function SvdGeometryLab() {
               onChange={(e) => setRank1Only(e.target.checked)}
               className="h-3.5 w-3.5 rounded accent-[var(--accent)]"
             />
-            <span>低秩近似（置零较小奇异值 σ₂ → 0）</span>
+            <span>低秩近似（置零较小奇异值 <MathFormula latex="\sigma_2 \to 0" />）</span>
           </label>
 
           <div className="flex gap-2">
@@ -508,6 +509,16 @@ export default function SvdGeometryLab() {
             </div>
             <div className="max-w-full overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2">
               <MathFormula latex={`\\operatorname{rank}(A) = ${svd.rank}`} />
+            </div>
+            <div className="col-span-2 max-w-full overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 space-y-0.5">
+              <MathFormula
+                latex={`\\theta_{V^\\top} = ${formatDegAndRadLatex(svd.thetaVT, { degDecimals: 1 })}`}
+              />
+              <div>
+                <MathFormula
+                  latex={`\\theta_U = ${formatDegAndRadLatex(svd.thetaU, { degDecimals: 1 })}`}
+                />
+              </div>
             </div>
           </div>
 

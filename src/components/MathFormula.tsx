@@ -46,7 +46,7 @@ export function MathFormula({
 
   return (
     <span
-      className={`math-formula-inline inline-block max-w-full overflow-x-auto overflow-y-hidden align-middle ${className}`}
+      className={`math-formula-inline inline-block max-w-full align-middle ${className}`}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

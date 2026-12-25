@@ -5,8 +5,15 @@ import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
 import { useTheme } from '../context/ThemeContext';
+import { AutoParamSliders, FormulaInput, useAutoParams } from '../components/FormulaInput';
+import { useInteractiveQuality } from '../hooks/useQualityThrottle';
 import { Scene3D, type Scene3DContext } from '../engines/scene3d/Scene3D';
 import { disposeObject3D } from '../engines/scene3d/dispose';
+import {
+  numericalPartialX,
+  numericalPartialY,
+  parseExpression,
+} from '../math/expression';
 import {
   SURFACE_FUNCTIONS,
   computeSurfaceState,
@@ -129,20 +136,22 @@ function buildSurfaceAndFieldGroup(
   fn: SurfaceFunctionDef,
   isDark: boolean,
   showGradField: boolean,
+  gridSegs: number,
+  contourRes: number,
 ): THREE.Group {
   const group = new THREE.Group();
   group.add(buildCustomAxes(isDark));
 
-  const gridSegs = 64;
   const half = fn.domainHalf;
   const size = half * 2;
   const [zMin, zMax] = fn.zRange;
   const zSpan = Math.max(1e-6, zMax - zMin);
 
-  // 1. Vertex-colored 64x64 surface mesh
+  // 1. Vertex-colored surface mesh with safe NaN/Infinity clamping
   const vertexCount = (gridSegs + 1) * (gridSegs + 1);
   const positions = new Float32Array(vertexCount * 3);
   const colors = new Float32Array(vertexCount * 3);
+  const validVert = new Uint8Array(vertexCount);
   const indices: number[] = [];
 
   let ptr = 0;
@@ -150,7 +159,10 @@ function buildSurfaceAndFieldGroup(
     const mathY = -half + (j / gridSegs) * size;
     for (let i = 0; i <= gridSegs; i++) {
       const mathX = -half + (i / gridSegs) * size;
-      const mathZ = fn.f(mathX, mathY);
+      const rawZ = fn.f(mathX, mathY);
+      const isOk = Number.isFinite(rawZ) && Math.abs(rawZ) <= 6;
+      validVert[ptr] = isOk ? 1 : 0;
+      const mathZ = isOk ? Math.max(-2.6, Math.min(2.6, rawZ)) : 0;
       const p = toThree(mathX, mathY, mathZ);
       positions[ptr * 3] = p.x;
       positions[ptr * 3 + 1] = p.y;
@@ -170,7 +182,9 @@ function buildSurfaceAndFieldGroup(
       const b = a + 1;
       const c = a + (gridSegs + 1);
       const d = c + 1;
-      indices.push(a, b, d, a, d, c);
+      if (validVert[a] && validVert[b] && validVert[c] && validVert[d]) {
+        indices.push(a, b, d, a, d, c);
+      }
     }
   }
 
@@ -240,7 +254,7 @@ function buildSurfaceAndFieldGroup(
   // Marching Squares contour lines on the bottom plane
   const contourVerts: number[] = [];
   for (const level of fn.contourLevels) {
-    const segs = generateContourSegments(fn, level, 36);
+    const segs = generateContourSegments(fn, level, contourRes);
     for (const s of segs) {
       const p1 = toThree(s.x1, s.y1, BOTTOM_PLANE_Y + 0.01);
       const p2 = toThree(s.x2, s.y2, BOTTOM_PLANE_Y + 0.01);
@@ -417,10 +431,46 @@ function buildPointAndTangentGroup(
 export default function MultivariateSurfaceLab() {
   const { isDark } = useTheme();
   const [fnId, setFnId] = useState<string>('saddle');
-  const fn = useMemo(() => getSurfaceFunction(fnId), [fnId]);
+  const [customExpr, setCustomExpr] = useState<string>('a*sin(x)*cos(y) + 0.15*xy');
+  const parsedCustom = useMemo(
+    () => parseExpression(customExpr, { variables: ['x', 'y'] }),
+    [customExpr],
+  );
+  const autoParams = useAutoParams(
+    parsedCustom.ok ? parsedCustom.expr.params : [],
+    parsedCustom.ok && fnId === 'custom',
+  );
+  const { isLowRes, triggerInteraction } = useInteractiveQuality(
+    autoParams.isAnyPlaying,
+    160,
+  );
+  const customParamVals = autoParams.values;
 
-  const [x0, setX0] = useState<number>(fn.defaultX0);
-  const [y0, setY0] = useState<number>(fn.defaultY0);
+  const fn: SurfaceFunctionDef = useMemo(() => {
+    if (fnId !== 'custom') return getSurfaceFunction(fnId);
+    const compiled = parsedCustom.ok ? parsedCustom.expr : null;
+    const fEval = (x: number, y: number) =>
+      compiled ? compiled.evaluate({ ...customParamVals, x, y }) : Number.NaN;
+    return {
+      id: 'custom',
+      name: '自定义 f(x,y)',
+      latex: compiled ? `z = ${compiled.latex}` : 'z = \\text{（语法待修正）}',
+      fxLatex: 'f_x \\approx \\frac{f(x+h,y)-f(x-h,y)}{2h}',
+      fyLatex: 'f_y \\approx \\frac{f(x,y+h)-f(x,y-h)}{2h}',
+      domainHalf: 2.2,
+      zRange: [-1.8, 1.8],
+      defaultX0: 0.7,
+      defaultY0: 0.5,
+      f: fEval,
+      fx: (x: number, y: number) => numericalPartialX(fEval, x, y),
+      fy: (x: number, y: number) => numericalPartialY(fEval, x, y),
+      contourLevels: [-1.2, -0.7, -0.25, 0.25, 0.7, 1.2],
+      intuition: '拖动参数滑块或播放动画期间自动降采样至 28×28 网格保障流畅，松手或暂停后自动补算 64×64 高精度曲面与等高线。',
+    };
+  }, [fnId, parsedCustom, customParamVals]);
+
+  const [x0, setX0] = useState<number>(0.9);
+  const [y0, setY0] = useState<number>(0.7);
   const [showTangentPlane, setShowTangentPlane] = useState<boolean>(true);
   const [showPartials, setShowPartials] = useState<boolean>(true);
   const [showNormal, setShowNormal] = useState<boolean>(true);
@@ -432,11 +482,14 @@ export default function MultivariateSurfaceLab() {
   const padCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const padDraggingRef = useRef<boolean>(false);
 
+  const surfSegs = isLowRes ? 28 : 64;
+  const contourRes = isLowRes ? 20 : 36;
+
   const state = useMemo(() => computeSurfaceState(fn, x0, y0), [fn, x0, y0]);
 
   const contoursByLevel = useMemo(
-    () => fn.contourLevels.map((lvl) => generateContourSegments(fn, lvl, 32)),
-    [fn],
+    () => fn.contourLevels.map((lvl) => generateContourSegments(fn, lvl, isLowRes ? 18 : 32)),
+    [fn, isLowRes],
   );
 
   // Sync static surface + bottom contour/field group
@@ -447,10 +500,10 @@ export default function MultivariateSurfaceLab() {
       ctx.userRoot.remove(surfaceGroupRef.current);
       disposeObject3D(surfaceGroupRef.current);
     }
-    const nextGroup = buildSurfaceAndFieldGroup(fn, isDark, showGradField);
+    const nextGroup = buildSurfaceAndFieldGroup(fn, isDark, showGradField, surfSegs, contourRes);
     surfaceGroupRef.current = nextGroup;
     ctx.userRoot.add(nextGroup);
-  }, [fn, isDark, showGradField]);
+  }, [fn, isDark, showGradField, surfSegs, contourRes]);
 
   // Sync dynamic point/tangent/gradient group
   const syncDynamicGroup = useCallback(() => {
@@ -459,6 +512,10 @@ export default function MultivariateSurfaceLab() {
     if (dynamicGroupRef.current) {
       ctx.userRoot.remove(dynamicGroupRef.current);
       disposeObject3D(dynamicGroupRef.current);
+    }
+    if (!Number.isFinite(state.z0) || !Number.isFinite(state.fx) || !Number.isFinite(state.fy)) {
+      dynamicGroupRef.current = null;
+      return;
     }
     const nextGroup = buildPointAndTangentGroup(fn, state, isDark, {
       showTangentPlane,
@@ -472,7 +529,7 @@ export default function MultivariateSurfaceLab() {
   const handleMountScene = useCallback(
     (ctx: Scene3DContext) => {
       sceneCtxRef.current = ctx;
-      const sg = buildSurfaceAndFieldGroup(fn, isDark, showGradField);
+      const sg = buildSurfaceAndFieldGroup(fn, isDark, showGradField, surfSegs, contourRes);
       const dg = buildPointAndTangentGroup(fn, state, isDark, {
         showTangentPlane,
         showPartials,
@@ -593,8 +650,13 @@ export default function MultivariateSurfaceLab() {
   );
 
   const handleSelectFunction = (id: string) => {
-    const next = getSurfaceFunction(id);
     setFnId(id);
+    if (id === 'custom') {
+      setX0(0.7);
+      setY0(0.5);
+      return;
+    }
+    const next = getSurfaceFunction(id);
     setX0(next.defaultX0);
     setY0(next.defaultY0);
   };
@@ -629,7 +691,7 @@ export default function MultivariateSurfaceLab() {
                 type="button"
                 onClick={() => handleSelectFunction(item.id)}
                 className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
-                  item.id === fn.id
+                  item.id === fnId
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                 }`}
@@ -637,7 +699,39 @@ export default function MultivariateSurfaceLab() {
                 {item.name}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => handleSelectFunction('custom')}
+              className={`col-span-2 rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
+                fnId === 'custom'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              自定义曲面 z = f(x, y)（支持数学键盘与降采样）
+            </button>
           </div>
+
+          {fnId === 'custom' && (
+            <div className="space-y-2.5">
+              <FormulaInput
+                id="surf-custom-expr"
+                label="自定义二元函数 z = f(x, y)"
+                value={customExpr}
+                onChange={(v) => {
+                  triggerInteraction();
+                  setCustomExpr(v);
+                }}
+                latexPreview={parsedCustom.ok ? `z = ${parsedCustom.expr.latex}` : null}
+                error={parsedCustom.ok ? null : parsedCustom.error}
+                activeVariables={['x', 'y']}
+              />
+              <AutoParamSliders controller={autoParams} />
+              <div className="text-[10px] text-[var(--text-muted)]">
+                当前渲染精度：{isLowRes ? '交互降采样 28×28' : '高精度 64×64'}
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-col items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5">
             <div className="flex w-full items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
@@ -672,28 +766,34 @@ export default function MultivariateSurfaceLab() {
 
           <SliderControl
             id="surf-x0"
-            label="坐标 x₀"
-            symbol="x₀"
+            label={<span>坐标 x<sub>0</sub></span>}
+            symbol={<span>x<sub>0</sub></span>}
             value={x0}
             min={-domainLimit}
             max={domainLimit}
             step={0.05}
             valueLabel={x0.toFixed(2)}
             accentColor="#dc2626"
-            onChange={setX0}
+            onChange={(v) => {
+              triggerInteraction();
+              setX0(v);
+            }}
           />
 
           <SliderControl
             id="surf-y0"
-            label="坐标 y₀"
-            symbol="y₀"
+            label={<span>坐标 y<sub>0</sub></span>}
+            symbol={<span>y<sub>0</sub></span>}
             value={y0}
             min={-domainLimit}
             max={domainLimit}
             step={0.05}
             valueLabel={y0.toFixed(2)}
             accentColor="#059669"
-            onChange={setY0}
+            onChange={(v) => {
+              triggerInteraction();
+              setY0(v);
+            }}
           />
 
           <div className="grid grid-cols-2 gap-1.5 text-xs">

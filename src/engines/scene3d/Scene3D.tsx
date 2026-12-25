@@ -206,9 +206,11 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
     });
     observer.observe(container);
 
+    let disposed = false;
     let rafId = 0;
     let lastTime = performance.now();
     const animate = (now: number) => {
+      if (disposed) return;
       rafId = window.requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
@@ -219,6 +221,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
     rafId = window.requestAnimationFrame(animate);
 
     return () => {
+      disposed = true;
       window.cancelAnimationFrame(rafId);
       observer.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
