@@ -214,6 +214,33 @@ export const LAB_METADATA: readonly LabMetadata[] = [
     engine: '2d',
     phase: 5,
   },
+  {
+    id: 'mean-value-curve-analysis',
+    title: '微分中值定理家族与函数性态分析',
+    category: '大学微积分',
+    tags: ['中值定理', '罗尔定理', '拉格朗日', '柯西中值', '拐点'],
+    summary: '自动定位区间内全部中值切点与柯西共线切点，高亮尖点/间断反例，并双画布联动单调性与凹凸性。',
+    engine: '2d',
+    phase: 6,
+  },
+  {
+    id: 'ode-slope-phase-plane',
+    title: '常微分方程：斜率场与二阶阻尼相平面',
+    category: '大学微积分',
+    tags: ['常微分方程', '斜率场', 'RK4', '阻尼振动', '相平面'],
+    summary: '支持点击与精确坐标输入添加双向 RK4 特解（含爆破截断），并联动展示二阶阻尼四态时域与相平面轨迹。',
+    engine: '2d',
+    phase: 6,
+  },
+  {
+    id: 'vector-field-green-2d',
+    title: '2D 矢量场、两类曲线积分与格林公式',
+    category: '大学微积分',
+    tags: ['矢量场', '曲线积分', '路径无关', '格林公式', '奇点环流'],
+    summary: '拖拽两条 Bézier 路径实时对照两类曲线积分，并通过网格内部抵消与原点奇点场直观理解格林公式。',
+    engine: '2d',
+    phase: 6,
+  },
 ];
 
 export const LABS: readonly LabDefinition[] = [
@@ -300,6 +327,18 @@ export const LABS: readonly LabDefinition[] = [
   {
     ...LAB_METADATA[20],
     component: lazy(() => import('../labs/GeometricTransformsLab')),
+  },
+  {
+    ...LAB_METADATA[21],
+    component: lazy(() => import('../labs/MeanValueAnalysisLab')),
+  },
+  {
+    ...LAB_METADATA[22],
+    component: lazy(() => import('../labs/OdeSlopePhaseLab')),
+  },
+  {
+    ...LAB_METADATA[23],
+    component: lazy(() => import('../labs/VectorFieldGreenLab')),
   },
 ];
 

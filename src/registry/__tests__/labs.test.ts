@@ -44,12 +44,18 @@ const EXPECTED_PHASE5_IDS = [
   'geometric-transforms-models',
 ] as const;
 
+const EXPECTED_PHASE6A_IDS = [
+  'mean-value-curve-analysis',
+  'ode-slope-phase-plane',
+  'vector-field-green-2d',
+] as const;
+
 describe('lab registry', () => {
-  it('contains valid unique metadata for all 21 labs across Phase 1-5', () => {
+  it('contains valid unique metadata for all 24 labs across Phase 1-6A', () => {
     const result = validateLabRegistry(LAB_METADATA);
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
-    expect(LAB_METADATA).toHaveLength(21);
+    expect(LAB_METADATA).toHaveLength(24);
 
     const ids = LAB_METADATA.map((lab) => lab.id);
     for (const id of [
@@ -58,6 +64,7 @@ describe('lab registry', () => {
       ...EXPECTED_PHASE3_IDS,
       ...EXPECTED_PHASE4_IDS,
       ...EXPECTED_PHASE5_IDS,
+      ...EXPECTED_PHASE6A_IDS,
     ]) {
       expect(ids).toContain(id);
     }
@@ -89,12 +96,23 @@ describe('lab registry', () => {
     expect(result.errors.length).toBeGreaterThanOrEqual(4);
   });
 
-  it('filters labs by keyword and category accurately across all 5 phases', () => {
-    expect(filterLabs(LAB_METADATA, '', '全部')).toHaveLength(21);
+  it('filters labs by keyword and category accurately across all 6 phases', () => {
+    expect(filterLabs(LAB_METADATA, '', '全部')).toHaveLength(24);
     expect(filterLabs(LAB_METADATA, '', '初高中基础')).toHaveLength(5);
     expect(filterLabs(LAB_METADATA, '', '平面几何')).toHaveLength(4);
-    expect(filterLabs(LAB_METADATA, '', '大学微积分')).toHaveLength(8);
+    expect(filterLabs(LAB_METADATA, '', '大学微积分')).toHaveLength(11);
     expect(filterLabs(LAB_METADATA, '', '线性代数')).toHaveLength(4);
+
+    // Phase 6A keyword search
+    expect(filterLabs(LAB_METADATA, '中值定理', '全部').map((l) => l.id)).toEqual([
+      'mean-value-curve-analysis',
+    ]);
+    expect(filterLabs(LAB_METADATA, '斜率场', '全部').map((l) => l.id)).toEqual([
+      'ode-slope-phase-plane',
+    ]);
+    expect(filterLabs(LAB_METADATA, '格林公式', '全部').map((l) => l.id)).toEqual([
+      'vector-field-green-2d',
+    ]);
 
     // Phase 5 keyword search
     expect(filterLabs(LAB_METADATA, '欧拉线', '全部').map((l) => l.id)).toEqual([
@@ -168,7 +186,7 @@ describe('lab registry', () => {
     expect(groups.map((g) => [g.category, g.items.length])).toEqual([
       ['初高中基础', 5],
       ['平面几何', 4],
-      ['大学微积分', 8],
+      ['大学微积分', 11],
       ['线性代数', 4],
     ]);
   });
