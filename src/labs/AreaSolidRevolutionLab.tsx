@@ -5,13 +5,15 @@ import { AutoParamSliders, FormulaInput, useAutoParams } from '../components/For
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { useSceneBridge } from '../context/SceneBridgeContext';
 import { useTheme } from '../context/ThemeContext';
 import { useInteractiveQuality } from '../hooks/useQualityThrottle';
 import { Canvas2D } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, type Viewport2D } from '../engines/canvas2d/coordinate';
-import type { DrawHelpers } from '../engines/canvas2d/draw';
+import { MATH_CANVAS_FONT, type DrawHelpers } from '../engines/canvas2d/draw';
 import { Scene3D, type Scene3DContext } from '../engines/scene3d/Scene3D';
 import { disposeObject3D } from '../engines/scene3d/dispose';
+import { create3DPillLabelSprite } from '../engines/scene3d/labelSprite';
 import {
   classifyExplicitInequality,
   computeParametricEnclosedArea,
@@ -504,6 +506,65 @@ function buildRevolutionSurfaceGroup(
     }
   }
 
+  // 6. 3D closed revolution angle sector φ & high-contrast pill label (all disposed via disposeObject3D)
+  if (maxPhi > 0.05) {
+    const rArc = 1.05;
+    const arcPts: THREE.Vector3[] = [];
+    const fanPos: number[] = [];
+    const arcSegs = 40;
+    const isXAxis = axis === 'x' || axis === 'y=c';
+    const centerPt = isXAxis ? new THREE.Vector3(lo - 0.12, c, 0) : new THREE.Vector3(c, -0.05, 0);
+    const pointAt = (a: number) =>
+      isXAxis
+        ? new THREE.Vector3(lo - 0.12, c + rArc * Math.cos(a), rArc * Math.sin(a))
+        : new THREE.Vector3(c + rArc * Math.cos(a), -0.05, rArc * Math.sin(a));
+
+    for (let i = 0; i <= arcSegs; i++) {
+      arcPts.push(pointAt((i / arcSegs) * maxPhi));
+    }
+    for (let i = 0; i < arcSegs; i++) {
+      const p0 = pointAt((i / arcSegs) * maxPhi);
+      const p1 = pointAt(((i + 1) / arcSegs) * maxPhi);
+      fanPos.push(centerPt.x, centerPt.y, centerPt.z, p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+    }
+    const fanGeo = new THREE.BufferGeometry();
+    fanGeo.setAttribute('position', new THREE.Float32BufferAttribute(fanPos, 3));
+    fanGeo.computeVertexNormals();
+    group.add(
+      new THREE.Mesh(
+        fanGeo,
+        new THREE.MeshBasicMaterial({
+          color: isDark ? 0xfbbf24 : 0xf59e0b,
+          transparent: true,
+          opacity: isDark ? 0.20 : 0.16,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      ),
+    );
+    // Closing radial guide segments from rotation axis to arc endpoints
+    const guideMat = new THREE.LineBasicMaterial({ color: isDark ? 0xfbbf24 : 0xd97706 });
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([centerPt, arcPts[0]]), guideMat));
+    group.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([centerPt, arcPts[arcPts.length - 1]]),
+        guideMat.clone(),
+      ),
+    );
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts), guideMat.clone()));
+
+    const sp = create3DPillLabelSprite(`φ = ${formatDegBadgeLabel(maxPhi)}`, {
+      worldHeight: 0.30,
+      textColor: isDark ? '#fde68a' : '#92400e',
+      bgColor: isDark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.95)',
+      borderColor: isDark ? '#fbbf24' : '#d97706',
+    });
+    const midPhi = maxPhi * 0.5;
+    if (isXAxis) sp.position.set(lo - 0.12, c + (rArc + 0.38) * Math.cos(midPhi), (rArc + 0.38) * Math.sin(midPhi));
+    else sp.position.set(c + (rArc + 0.38) * Math.cos(midPhi), -0.05, (rArc + 0.38) * Math.sin(midPhi));
+    group.add(sp);
+  }
+
   return group;
 }
 
@@ -834,6 +895,77 @@ export default function AreaSolidRevolutionLab() {
     () => computeRevolutionMetrics(revFFn, revGFn, revA, revB, revAxis, revAxisOffset),
     [revFFn, revGFn, revA, revB, revAxis, revAxisOffset],
   );
+
+  useSceneBridge('area-solid-revolution', {
+    captureState: () => ({
+      tab,
+      xyOrient,
+      xyExprF,
+      xyExprG,
+      xyA,
+      xyB,
+      ineqTexts,
+      r1Expr,
+      r2Expr,
+      polStart,
+      polEnd,
+      polSweep,
+      pxExpr,
+      pyExpr,
+      parStart,
+      parEnd,
+      revExprF,
+      revUseInner,
+      revExprG,
+      revA,
+      revB,
+      revAxis,
+      revAxisOffset,
+      revMethod,
+      revAngle,
+      sliceRatio,
+      xyParams: xyParams.configs,
+      ineqParams: ineqParams.configs,
+      revParams: revAutoParams.configs,
+    }),
+    restoreState: (s) => {
+      setPolPlaying(false);
+      setRevPlaying(false);
+      if (s.tab === 'xy' || s.tab === 'ineq' || s.tab === 'polar' || s.tab === 'param' || s.tab === 'rev3d') {
+        setTab(s.tab);
+      }
+      if (s.xyOrient === 'dx' || s.xyOrient === 'dy') setXyOrient(s.xyOrient);
+      if (typeof s.xyExprF === 'string') setXyExprF(s.xyExprF);
+      if (typeof s.xyExprG === 'string') setXyExprG(s.xyExprG);
+      if (typeof s.xyA === 'number') setXyA(s.xyA);
+      if (typeof s.xyB === 'number') setXyB(s.xyB);
+      if (Array.isArray(s.ineqTexts)) setIneqTexts(s.ineqTexts.map(String));
+      if (typeof s.r1Expr === 'string') setR1Expr(s.r1Expr);
+      if (typeof s.r2Expr === 'string') setR2Expr(s.r2Expr);
+      if (typeof s.polStart === 'number') setPolStart(s.polStart);
+      if (typeof s.polEnd === 'number') setPolEnd(s.polEnd);
+      if (typeof s.polSweep === 'number') setPolSweep(s.polSweep);
+      if (typeof s.pxExpr === 'string') setPxExpr(s.pxExpr);
+      if (typeof s.pyExpr === 'string') setPyExpr(s.pyExpr);
+      if (typeof s.parStart === 'number') setParStart(s.parStart);
+      if (typeof s.parEnd === 'number') setParEnd(s.parEnd);
+      if (typeof s.revExprF === 'string') setRevExprF(s.revExprF);
+      if (typeof s.revUseInner === 'boolean') setRevUseInner(s.revUseInner);
+      if (typeof s.revExprG === 'string') setRevExprG(s.revExprG);
+      if (typeof s.revA === 'number') setRevA(s.revA);
+      if (typeof s.revB === 'number') setRevB(s.revB);
+      if (s.revAxis === 'x' || s.revAxis === 'y' || s.revAxis === 'y=c' || s.revAxis === 'x=c') {
+        setRevAxis(s.revAxis);
+      }
+      if (typeof s.revAxisOffset === 'number') setRevAxisOffset(s.revAxisOffset);
+      if (s.revMethod === 'washer' || s.revMethod === 'shell') setRevMethod(s.revMethod);
+      if (typeof s.revAngle === 'number') setRevAngle(s.revAngle);
+      if (typeof s.sliceRatio === 'number') setSliceRatio(s.sliceRatio);
+      if (s.xyParams) xyParams.importConfigs(s.xyParams);
+      if (s.ineqParams) ineqParams.importConfigs(s.ineqParams);
+      if (s.revParams) revAutoParams.importConfigs(s.revParams);
+    },
+  });
 
   const sceneCtxRef = useRef<Scene3DContext | null>(null);
   const revGroupRef = useRef<THREE.Group | null>(null);
@@ -1173,6 +1305,27 @@ export default function AreaSolidRevolutionLab() {
       }
       helpers.drawPolyline(curve1, theme.accentCyan, 2);
       helpers.drawPolyline(curve2, theme.primary, 2.5);
+
+      // Draw sweep angle arc θ at origin in polar area mode
+      if (curEnd - polStart > 0.05) {
+        const endR = Math.max(0.9, Math.abs(r2Fn(curEnd)) * 0.9);
+        helpers.drawSegment(0, 0, endR * Math.cos(curEnd), endR * Math.sin(curEnd), theme.accentAmber, 1.5, [4, 3]);
+        const rPx = 28;
+        const orig = helpers.toScreen(0, 0);
+        ctx.save();
+        ctx.strokeStyle = theme.accentAmber;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(orig.x, orig.y, rPx, -polStart, -curEnd, true);
+        ctx.stroke();
+        const mid = 0.5 * (polStart + curEnd);
+        ctx.font = MATH_CANVAS_FONT(11, 'normal');
+        ctx.fillStyle = theme.accentAmber;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`θ = ${formatDegBadgeLabel(curEnd - polStart)}`, orig.x + (rPx + 20) * Math.cos(mid), orig.y - (rPx + 14) * Math.sin(mid));
+        ctx.restore();
+      }
     },
     [polStart, polEnd, polSweep, r1Fn, r2Fn],
   );

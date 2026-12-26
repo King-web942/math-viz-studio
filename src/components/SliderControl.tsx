@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { containsPiToken, parsePiExpression, snapToPiStep } from '../math/angleFormat';
+import { containsPiToken, snapToPiStep } from '../math/angleFormat';
+import { parseMathScalarExpression } from '../math/exactSymbolic';
 
 function inferDecimals(step: number): number {
   if (!Number.isFinite(step) || step <= 0) return 2;
@@ -74,7 +75,7 @@ export function EditableNumericBadge({
       return;
     }
     const trimmed = draft.trim();
-    const parsed = parsePiExpression(trimmed);
+    const parsed = parseMathScalarExpression(trimmed);
     setEditing(false);
     if (trimmed === '' || parsed === null || !Number.isFinite(parsed)) {
       return;
@@ -130,7 +131,7 @@ export function EditableNumericBadge({
       type="button"
       onClick={startEditing}
       onFocus={startEditing}
-      title="点击或按 Tab 键直接输入数值（Enter 确认，Esc 撤销）"
+      title="点击或按 Tab 键直接输入数值、π 或根式（如 π/2、√3；Enter 确认，Esc 撤销）"
       aria-label={`${ariaLabel}，当前 ${displayText}，点击输入数值`}
       className={`inline-flex shrink-0 cursor-text items-center justify-end whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-primary)] tabular-nums transition hover:border-[var(--accent)]/60 hover:bg-[var(--bg-hover)] ${className}`}
     >

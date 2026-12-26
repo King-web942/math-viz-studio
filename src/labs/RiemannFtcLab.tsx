@@ -3,6 +3,7 @@ import { Pause, Play, RotateCcw } from 'lucide-react';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { useSceneBridge } from '../context/SceneBridgeContext';
 import { useTheme } from '../context/ThemeContext';
 import { Canvas2D } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, type Viewport2D } from '../engines/canvas2d/coordinate';
@@ -95,6 +96,41 @@ export default function RiemannFtcLab() {
   const [bottomY, setBottomY] = useState<{ centerY: number; scaleY: number }>({
     centerY: fn.fyCenter,
     scaleY: 46,
+  });
+
+  useSceneBridge('riemann-ftc', {
+    captureState: () => ({
+      fnId,
+      customExpr,
+      method,
+      n,
+      xAxisUnit,
+      a,
+      b,
+      x,
+      dx,
+      sharedX,
+      topY,
+      bottomY,
+      autoParams: autoParams.configs,
+    }),
+    restoreState: (s) => {
+      if (typeof s.fnId === 'string') setFnId(s.fnId);
+      if (typeof s.customExpr === 'string') setCustomExpr(s.customExpr);
+      if (s.method === 'left' || s.method === 'right' || s.method === 'midpoint' || s.method === 'trapezoid') {
+        setMethod(s.method);
+      }
+      if (typeof s.n === 'number') setN(s.n);
+      if (s.xAxisUnit === 'number' || s.xAxisUnit === 'pi') setXAxisUnit(s.xAxisUnit);
+      if (typeof s.a === 'number') setA(s.a);
+      if (typeof s.b === 'number') setB(s.b);
+      if (typeof s.x === 'number') setX(s.x);
+      if (typeof s.dx === 'number') setDx(s.dx);
+      if (s.sharedX && typeof s.sharedX === 'object') setSharedX(s.sharedX as { centerX: number; scaleX: number });
+      if (s.topY && typeof s.topY === 'object') setTopY(s.topY as { centerY: number; scaleY: number });
+      if (s.bottomY && typeof s.bottomY === 'object') setBottomY(s.bottomY as { centerY: number; scaleY: number });
+      if (s.autoParams) autoParams.importConfigs(s.autoParams);
+    },
   });
 
   // Precompute prefix-sum lookup table for F(t) = ∫_{domain[0]}^t f(u) du in O(1) during draw

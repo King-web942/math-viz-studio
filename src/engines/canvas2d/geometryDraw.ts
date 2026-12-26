@@ -128,6 +128,8 @@ export function drawWorldAngleArc(
     fill?: string;
     lineWidth?: number;
     forceSweepCCW?: boolean;
+    /** Explicit mathematical direction: 'ccw' (+angle), 'cw' (-angle), or 'shortest' (default). */
+    signedDirection?: 'ccw' | 'cw' | 'shortest';
   } = {},
 ): void {
   const v = helpers.toScreen(vertex.x, vertex.y);
@@ -139,7 +141,15 @@ export function drawWorldAngleArc(
 
   const r = options.radiusPx ?? 24;
   let diff = a2 - a1;
-  if (options.forceSweepCCW) {
+  if (options.signedDirection === 'ccw') {
+    // Canvas Y points down: math counter-clockwise (+θ) is negative diff in ctx.arc
+    while (diff > 0) diff -= Math.PI * 2;
+    while (diff <= -Math.PI * 2) diff += Math.PI * 2;
+  } else if (options.signedDirection === 'cw') {
+    // Canvas Y points down: math clockwise (-θ) is positive diff in ctx.arc
+    while (diff < 0) diff += Math.PI * 2;
+    while (diff >= Math.PI * 2) diff -= Math.PI * 2;
+  } else if (options.forceSweepCCW) {
     while (diff < 0) diff += Math.PI * 2;
     while (diff >= Math.PI * 2) diff -= Math.PI * 2;
   } else {
@@ -168,9 +178,14 @@ export function drawWorldAngleArc(
     const lx = v.x + Math.cos(midAngle) * (r + 14);
     const ly = v.y + Math.sin(midAngle) * (r + 14);
     ctx.font = MATH_CANVAS_FONT(12, 'normal');
-    ctx.fillStyle = color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    ctx.strokeStyle = helpers.theme.background;
+    ctx.lineWidth = 3.8;
+    ctx.strokeText(options.label, lx, ly);
+    ctx.fillStyle = color;
     ctx.fillText(options.label, lx, ly);
   }
   ctx.restore();

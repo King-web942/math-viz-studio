@@ -7,9 +7,13 @@ import { SliderControl } from '../components/SliderControl';
 import { useTheme } from '../context/ThemeContext';
 import { Canvas2D, type Canvas2DPointerContext } from '../engines/canvas2d/Canvas2D';
 import type { Viewport2D } from '../engines/canvas2d/coordinate';
-import type { DrawHelpers } from '../engines/canvas2d/draw';
+import { MATH_CANVAS_FONT, type DrawHelpers } from '../engines/canvas2d/draw';
 import { Scene3D, type Scene3DContext } from '../engines/scene3d/Scene3D';
 import { disposeObject3D } from '../engines/scene3d/dispose';
+import {
+  create3DAxisLabelSprite,
+  create3DPillLabelSprite,
+} from '../engines/scene3d/labelSprite';
 import {
   degToRad,
   formatDegAndRadLatex,
@@ -39,31 +43,6 @@ const DEFAULT_VP: Viewport2D = {
   scaleY: 90,
 };
 
-function createAxisLabelSprite(text: string, color: string): THREE.Sprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = 96;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, 96, 64);
-    ctx.font = 'bold 34px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = color;
-    ctx.fillText(text, 48, 32);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  const material = new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    depthTest: false,
-  });
-  const sprite = new THREE.Sprite(material);
-  sprite.scale.set(0.46, 0.3, 1);
-  return sprite;
-}
-
 const MIN_EULER_THETA = Math.PI / 12; // 15°, keeps 3D helix non-degenerate and aligned to 5° steps
 
 function buildHelixGroup(theta: number, isDark: boolean): THREE.Group {
@@ -78,21 +57,22 @@ function buildHelixGroup(theta: number, isDark: boolean): THREE.Group {
   const floorY = -1.0;
   const wallX = -1.4; // Im-θ projection wall (fixed Re = -1.4)
   const wallZ = -1.4; // Re-θ projection wall (fixed Im = +1.4 => z = -1.4)
-  const tToY = (t: number) => floorY + (t / (Math.PI * 4)) * 2.15;
+  const tToY = (t: number) => floorY + (t / (Math.PI * 4)) * 2.02;
 
   // Custom semantic axes strictly matching (Re, Im, θ)
   const origin = new THREE.Vector3(0, floorY, 0);
   const reArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), origin, 1.55, isDark ? 0x38bdf8 : 0x0284c7, 0.14, 0.08);
   const imArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), origin, 1.55, isDark ? 0xfb7185 : 0xe11d48, 0.14, 0.08);
-  const thArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), origin, 2.52, isDark ? 0xfbbf24 : 0xd97706, 0.15, 0.085);
+  const thArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), origin, 2.32, isDark ? 0xfbbf24 : 0xd97706, 0.15, 0.085);
   group.add(reArrow, imArrow, thArrow);
 
-  const reLbl = createAxisLabelSprite('Re', isDark ? '#7dd3fc' : '#0284c7');
-  reLbl.position.set(1.82, floorY, 0);
-  const imLbl = createAxisLabelSprite('Im', isDark ? '#fda4af' : '#e11d48');
-  imLbl.position.set(0, floorY, -1.82);
-  const thLbl = createAxisLabelSprite('θ', isDark ? '#fde68a' : '#d97706');
-  thLbl.position.set(0, floorY + 2.74, 0);
+  const halo = isDark ? 'rgba(11,18,32,0.92)' : 'rgba(244,247,251,0.92)';
+  const reLbl = create3DAxisLabelSprite('Re', { color: isDark ? '#7dd3fc' : '#0284c7', haloColor: halo, worldHeight: 0.34 });
+  reLbl.position.set(1.86, floorY, 0);
+  const imLbl = create3DAxisLabelSprite('Im', { color: isDark ? '#fda4af' : '#e11d48', haloColor: halo, worldHeight: 0.34 });
+  imLbl.position.set(0, floorY, -1.86);
+  const thLbl = create3DAxisLabelSprite('θ', { color: isDark ? '#fde68a' : '#d97706', haloColor: halo, worldHeight: 0.38 });
+  thLbl.position.set(0, floorY + 2.52, 0);
   group.add(reLbl, imLbl, thLbl);
 
   const helixPts: THREE.Vector3[] = [];
@@ -211,6 +191,73 @@ function buildHelixGroup(theta: number, isDark: boolean): THREE.Group {
   addDashedGuide(new THREE.Vector3(wallX, curY, -curS), isDark ? 0xfb7185 : 0xe11d48);
   addDashedGuide(new THREE.Vector3(curC, floorY, -curS), isDark ? 0x34d399 : 0x059669);
 
+  // Floor radius reference ray + translucent amber sector wedge + crisp non-clipped pill label
+  const floorTip = new THREE.Vector3(curC, floorY + 0.015, -curS);
+  group.add(
+    new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, floorY + 0.015, 0),
+        floorTip,
+      ]),
+      new THREE.LineBasicMaterial({ color: isDark ? 0x34d399 : 0x059669 }),
+    ),
+  );
+  const floorTheta = Math.min(Math.PI * 2, Math.max(0, maxT));
+  if (floorTheta > 0.05) {
+    const rF = 0.56;
+    const fArcPts: THREE.Vector3[] = [];
+    const wedgePositions: number[] = [];
+    const fSegs = 36;
+    for (let i = 0; i <= fSegs; i++) {
+      const a = (i / fSegs) * floorTheta;
+      fArcPts.push(new THREE.Vector3(rF * Math.cos(a), floorY + 0.018, -rF * Math.sin(a)));
+    }
+    for (let i = 0; i < fSegs; i++) {
+      const a0 = (i / fSegs) * floorTheta;
+      const a1 = ((i + 1) / fSegs) * floorTheta;
+      wedgePositions.push(
+        0, floorY + 0.012, 0,
+        rF * Math.cos(a0), floorY + 0.012, -rF * Math.sin(a0),
+        rF * Math.cos(a1), floorY + 0.012, -rF * Math.sin(a1),
+      );
+    }
+    const wedgeGeo = new THREE.BufferGeometry();
+    wedgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(wedgePositions, 3));
+    wedgeGeo.computeVertexNormals();
+    group.add(
+      new THREE.Mesh(
+        wedgeGeo,
+        new THREE.MeshBasicMaterial({
+          color: isDark ? 0xfbbf24 : 0xf59e0b,
+          transparent: true,
+          opacity: isDark ? 0.24 : 0.2,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      ),
+    );
+    group.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(fArcPts),
+        new THREE.LineBasicMaterial({ color: isDark ? 0xfbbf24 : 0xd97706 }),
+      ),
+    );
+    const spFloor = create3DPillLabelSprite(`θ = ${formatDegBadgeLabel(maxT)}`, {
+      worldHeight: 0.30,
+      textColor: isDark ? '#fde68a' : '#92400e',
+      bgColor: isDark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.95)',
+      borderColor: isDark ? '#fbbf24' : '#d97706',
+      borderWidth: 4,
+    });
+    const midF = floorTheta * 0.5;
+    spFloor.position.set(
+      (rF + 0.34) * Math.cos(midF),
+      floorY + 0.14,
+      -(rF + 0.34) * Math.sin(midF),
+    );
+    group.add(spFloor);
+  }
+
   return group;
 }
 
@@ -248,9 +295,9 @@ function drawAngleArc(
   ctx.stroke();
 
   const mid = angleRad * 0.5;
-  const lx = origin.x + (rPx + 14) * Math.cos(mid);
-  const ly = origin.y - (rPx + 14) * Math.sin(mid);
-  ctx.font = '600 11px system-ui, sans-serif';
+  const lx = origin.x + (rPx + 16) * Math.cos(mid);
+  const ly = origin.y - (rPx + 16) * Math.sin(mid);
+  ctx.font = MATH_CANVAS_FONT(11, 'bold');
   ctx.fillStyle = color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -508,6 +555,31 @@ export default function ComplexEulerLab() {
       ctx.stroke();
       ctx.restore();
 
+      // Angle wedge & arc θ on Euler 2D unit circle
+      const normTheta = ((theta % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      if (normTheta > 0.04) {
+        const wR = Math.min(28, unitR * 0.42);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, wR, 0, -normTheta, true);
+        ctx.closePath();
+        ctx.fillStyle = theme.isDark ? 'rgba(251,191,36,0.18)' : 'rgba(217,119,6,0.14)';
+        ctx.fill();
+        ctx.strokeStyle = theme.accentAmber;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, wR, 0, -normTheta, true);
+        ctx.stroke();
+        const mid = normTheta * 0.5;
+        ctx.font = MATH_CANVAS_FONT(11, 'bold');
+        ctx.fillStyle = theme.accentAmber;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`θ = ${formatDegBadgeLabel(theta)}`, cx + (wR + 20) * Math.cos(mid), cy - (wR + 14) * Math.sin(mid));
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.strokeStyle = theme.accentCyan;
       ctx.lineWidth = 3;
@@ -553,6 +625,7 @@ export default function ComplexEulerLab() {
         ctx.restore();
       }
 
+      // Angle wedge & arc θ on Euler 2D unit circle (drawn once on unit circle above)
       ctx.save();
       ctx.strokeStyle = theme.accentCyan;
       ctx.lineWidth = 2;
@@ -684,8 +757,8 @@ export default function ComplexEulerLab() {
                   isDark={isDark}
                   showAxes={false}
                   onMountScene={handleMountHelix}
-                  initialCameraPosition={[5.1, 2.5, 5.4]}
-                  initialTarget={[0, 0.05, 0]}
+                  initialCameraPosition={[5.2, 2.65, 5.5]}
+                  initialTarget={[0, 0.2, 0]}
                   toolbarExtra={
                     <button
                       type="button"

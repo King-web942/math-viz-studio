@@ -3,6 +3,7 @@ import { Pause, Play } from 'lucide-react';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { useSceneBridge } from '../context/SceneBridgeContext';
 import { useTheme } from '../context/ThemeContext';
 import { Canvas2D } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, type Viewport2D } from '../engines/canvas2d/coordinate';
@@ -70,6 +71,32 @@ export default function DerivativeLab() {
   const [bottomY, setBottomY] = useState<{ centerY: number; scaleY: number }>({
     centerY: fn.defaultDerivativeCenterY,
     scaleY: 56,
+  });
+
+  useSceneBridge('derivative-secant-tangent', {
+    captureState: () => ({
+      fnId,
+      xAxisUnit,
+      customExpr,
+      x0,
+      dx,
+      sharedX,
+      topY,
+      bottomY,
+      autoParams: autoParams.configs,
+    }),
+    restoreState: (s) => {
+      setAnimating(false);
+      if (typeof s.fnId === 'string') setFnId(s.fnId);
+      if (s.xAxisUnit === 'number' || s.xAxisUnit === 'pi') setXAxisUnit(s.xAxisUnit);
+      if (typeof s.customExpr === 'string') setCustomExpr(s.customExpr);
+      if (typeof s.x0 === 'number') setX0(s.x0);
+      if (typeof s.dx === 'number') setDx(s.dx);
+      if (s.sharedX && typeof s.sharedX === 'object') setSharedX(s.sharedX as { centerX: number; scaleX: number });
+      if (s.topY && typeof s.topY === 'object') setTopY(s.topY as { centerY: number; scaleY: number });
+      if (s.bottomY && typeof s.bottomY === 'object') setBottomY(s.bottomY as { centerY: number; scaleY: number });
+      if (s.autoParams) autoParams.importConfigs(s.autoParams);
+    },
   });
 
   const handleSelectFunction = useCallback((id: string) => {

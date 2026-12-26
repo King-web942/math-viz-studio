@@ -569,16 +569,8 @@ export default function ImproperIntegralLab() {
           { xMin, xMax },
         );
       }
-
-      helpers.drawScreenLabel(
-        `原坐标 x 视图 · 选中条带 k=${clampedSliceIdx + 1} [${activeSlice.x0.toFixed(2)}, ${activeSlice.x1.toFixed(2)}]`,
-        14,
-        20,
-        theme.tickText,
-        { font: '600 11px system-ui, sans-serif', bg: false },
-      );
     },
-    [subCase, slices, clampedSliceIdx, activeSlice],
+    [subCase, slices, clampedSliceIdx],
   );
 
   const drawSubU = useCallback(
@@ -650,16 +642,8 @@ export default function ImproperIntegralLab() {
           { xMin: uMin, xMax: uMax },
         );
       }
-
-      helpers.drawScreenLabel(
-        `换元坐标 u 视图 · 对应条带 [${activeSlice.u0.toFixed(2)}, ${activeSlice.u1.toFixed(2)}]`,
-        14,
-        20,
-        theme.tickText,
-        { font: '600 11px system-ui, sans-serif', bg: false },
-      );
     },
-    [subCase, slices, clampedSliceIdx, activeSlice],
+    [subCase, slices, clampedSliceIdx],
   );
 
   const widthRatio = activeSlice.du > 1e-8 ? activeSlice.dx / activeSlice.du : 0;
@@ -764,41 +748,55 @@ export default function ImproperIntegralLab() {
             </div>
           ) : (
             <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-[var(--border-subtle)] md:grid-cols-2 md:divide-x md:divide-y-0">
-              <div className="relative min-h-[240px]">
-                <Canvas2D
-                  initialViewport={getSubXViewport(subCase.id)}
-                  viewport={subXVp}
-                  onViewportChange={setSubXVp}
-                  onReset={() => setSubXVp(getSubXViewport(subCase.id))}
-                  isDark={isDark}
-                  onDraw={drawSubX}
-                  testId="improper-sub-x-canvas"
-                  toolbarExtra={
-                    <button
-                      type="button"
-                      onClick={() => setSubPlaying((prev) => !prev)}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
-                        subPlaying
-                          ? 'bg-[var(--accent)] text-white'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-                      }`}
-                    >
-                      {subPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                      {subPlaying ? '暂停' : '轮播微元'}
-                    </button>
-                  }
-                />
+              <div className="flex min-h-[260px] flex-col">
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                  <span className="truncate">
+                    原坐标 <MathFormula latex="x" /> 视图 · 条带 k={clampedSliceIdx + 1} [{activeSlice.x0.toFixed(2)}, {activeSlice.x1.toFixed(2)}]
+                  </span>
+                </div>
+                <div className="relative min-h-[220px] flex-1">
+                  <Canvas2D
+                    initialViewport={getSubXViewport(subCase.id)}
+                    viewport={subXVp}
+                    onViewportChange={setSubXVp}
+                    onReset={() => setSubXVp(getSubXViewport(subCase.id))}
+                    isDark={isDark}
+                    onDraw={drawSubX}
+                    testId="improper-sub-x-canvas"
+                    toolbarExtra={
+                      <button
+                        type="button"
+                        onClick={() => setSubPlaying((prev) => !prev)}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                          subPlaying
+                            ? 'bg-[var(--accent)] text-white'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                        }`}
+                      >
+                        {subPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                        {subPlaying ? '暂停' : '轮播微元'}
+                      </button>
+                    }
+                  />
+                </div>
               </div>
-              <div className="relative min-h-[240px]">
-                <Canvas2D
-                  initialViewport={getSubUViewport(subCase.id)}
-                  viewport={subUVp}
-                  onViewportChange={setSubUVp}
-                  onReset={() => setSubUVp(getSubUViewport(subCase.id))}
-                  isDark={isDark}
-                  onDraw={drawSubU}
-                  testId="improper-sub-u-canvas"
-                />
+              <div className="flex min-h-[260px] flex-col">
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                  <span className="truncate">
+                    换元坐标 <MathFormula latex="u" /> 视图 · 对应条带 [{activeSlice.u0.toFixed(2)}, {activeSlice.u1.toFixed(2)}]
+                  </span>
+                </div>
+                <div className="relative min-h-[220px] flex-1">
+                  <Canvas2D
+                    initialViewport={getSubUViewport(subCase.id)}
+                    viewport={subUVp}
+                    onViewportChange={setSubUVp}
+                    onReset={() => setSubUVp(getSubUViewport(subCase.id))}
+                    isDark={isDark}
+                    onDraw={drawSubU}
+                    testId="improper-sub-u-canvas"
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -996,20 +994,28 @@ export default function ImproperIntegralLab() {
         ) : (
           <>
             <div className="space-y-1.5">
-              {SUBSTITUTION_CASES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSelectSubCase(item.id)}
-                  className={`w-full rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition ${
-                    item.id === subCase.id
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  {item.name}
-                </button>
-              ))}
+              {SUBSTITUTION_CASES.map((item) => {
+                const katexLabel =
+                  item.id === 'inv_arctan'
+                    ? <>倒数换元 <MathFormula latex="\frac{1}{1+x^2}" className="text-[11px]" /></>
+                    : item.id === 'inv_square'
+                      ? <>倒数换元 <MathFormula latex="\frac{1}{x^2}" className="text-[11px]" /></>
+                      : <>三角代换 <MathFormula latex="\frac{1}{\sqrt{1-x^2}}" className="text-[11px]" /></>;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectSubCase(item.id)}
+                    className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition ${
+                      item.id === subCase.id
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5">{katexLabel}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <SliderControl

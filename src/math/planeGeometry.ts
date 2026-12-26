@@ -745,3 +745,328 @@ export function buildKShapeModel(pX: number, aHeight: number, aOffset: number, s
     ratio2: dist(B1, B) / Math.max(EPS, dist(A1, P)),
   };
 }
+
+// ============================================================================
+// Phase 5B Expansions: Excenters, Chord-Perp, HuBuGui, Apollonius Weighted Min,
+// Inscribed Arc (定弦定角), Polygon Area Function S(t), Polarization Circle Extrema,
+// and Hand-in-Hand Line Intersection Angle
+// ============================================================================
+
+export interface ExcircleInfo {
+  label: 'I_A' | 'I_B' | 'I_C';
+  center: Pt;
+  radius: number;
+  touchBC: Pt;
+  touchCA: Pt;
+  touchAB: Pt;
+}
+
+export function computeExcenters(A: Pt, B: Pt, C: Pt): ExcircleInfo[] {
+  const tri = computeTriangleGeometry(A, B, C);
+  if (tri.degenerate) return [];
+  const { a, b, c, area, semiperimeter: s } = tri;
+  const lBC = lineThroughPoints(B, C)!;
+  const lCA = lineThroughPoints(C, A)!;
+  const lAB = lineThroughPoints(A, B)!;
+
+  const mk = (label: ExcircleInfo['label'], wa: number, wb: number, wc: number, rDenom: number): ExcircleInfo => {
+    const denom = wa + wb + wc;
+    const center: Pt = {
+      x: (wa * A.x + wb * B.x + wc * C.x) / denom,
+      y: (wa * A.y + wb * B.y + wc * C.y) / denom,
+    };
+    const radius = area / Math.max(EPS, rDenom);
+    return {
+      label,
+      center,
+      radius,
+      touchBC: projectPointOntoLine(center, lBC),
+      touchCA: projectPointOntoLine(center, lCA),
+      touchAB: projectPointOntoLine(center, lAB),
+    };
+  };
+
+  return [
+    mk('I_A', -a, b, c, s - a),
+    mk('I_B', a, -b, c, s - b),
+    mk('I_C', a, b, -c, s - c),
+  ];
+}
+
+export interface CentroidMedianRatios {
+  ag: number;
+  gma: number;
+  ratioA: number;
+  bg: number;
+  gmb: number;
+  ratioB: number;
+  cg: number;
+  gmc: number;
+  ratioC: number;
+}
+
+export function computeCentroidMedianRatios(tri: TriangleGeometry): CentroidMedianRatios {
+  const ag = dist(tri.A, tri.centroid);
+  const gma = dist(tri.centroid, tri.midpoints[0]);
+  const bg = dist(tri.B, tri.centroid);
+  const gmb = dist(tri.centroid, tri.midpoints[1]);
+  const cg = dist(tri.C, tri.centroid);
+  const gmc = dist(tri.centroid, tri.midpoints[2]);
+  return {
+    ag,
+    gma,
+    ratioA: ag / Math.max(EPS, gma),
+    bg,
+    gmb,
+    ratioB: bg / Math.max(EPS, gmb),
+    cg,
+    gmc,
+    ratioC: cg / Math.max(EPS, gmc),
+  };
+}
+
+export interface ChordPerpendicularResult {
+  A: Pt;
+  B: Pt;
+  M: Pt;
+  d: number; // |OM|
+  am: number; // |AM|
+  bm: number; // |BM|
+  chordLen: number;
+  radius: number;
+  pythagoreanResidual: number; // |r² - (d² + am²)|
+}
+
+export function computeChordPerpendicular(
+  center: Pt,
+  radius: number,
+  angA: number,
+  angB: number,
+): ChordPerpendicularResult {
+  const A = pointOnCircle(center, radius, angA);
+  const B = pointOnCircle(center, radius, angB);
+  const M = midpoint(A, B);
+  const d = dist(center, M);
+  const am = dist(A, M);
+  const bm = dist(B, M);
+  return {
+    A,
+    B,
+    M,
+    d,
+    am,
+    bm,
+    chordLen: dist(A, B),
+    radius,
+    pythagoreanResidual: Math.abs(radius * radius - (d * d + am * am)),
+  };
+}
+
+/**
+ * HuBuGui (胡不归) weighted shortest path PA + sin(alpha)*PB on horizontal road y = roadY.
+ * Constructs auxiliary ray from B descending at angle alpha below road; dropping P -> Q perpendicular
+ * to the ray yields |PQ| = |PB| * sin(alpha), so minimum occurs at perpendicular foot of A onto the ray.
+ */
+export function computeHuBuGui(
+  A: Pt,
+  B: Pt,
+  roadY: number,
+  alphaRad: number,
+  pX: number,
+) {
+  const alpha = Math.max((10 * Math.PI) / 180, Math.min((80 * Math.PI) / 180, alphaRad));
+  const k = Math.sin(alpha);
+  const P = pt(pX, roadY);
+  const BOnRoad = pt(B.x, roadY);
+  // Auxiliary ray downward-left from B on road at angle alpha below horizontal (direction (-cos α, -sin α))
+  const rayDir = pt(-Math.cos(alpha), -Math.sin(alpha));
+  const auxLine = lineThroughPoints(BOnRoad, vecAdd(BOnRoad, rayDir))!;
+  const Q = projectPointOntoLine(P, auxLine);
+  const optQ = projectPointOntoLine(A, auxLine);
+  const lineAOpt = lineThroughPoints(A, optQ);
+  const roadLine: Line2D = { a: 0, b: 1, c: -roadY };
+  const optP = (lineAOpt ? lineIntersection(lineAOpt, roadLine) : null) ?? pt(A.x, roadY);
+  const weightedCurrent = dist(P, A) + k * dist(P, BOnRoad);
+  const weightedMin = dist(optP, A) + k * dist(optP, BOnRoad);
+  return {
+    A,
+    B: BOnRoad,
+    P,
+    Q,
+    auxLine,
+    rayDir,
+    optP,
+    optQ,
+    k,
+    alpha,
+    pb: dist(P, BOnRoad),
+    pq: dist(P, Q),
+    weightedCurrent,
+    weightedMin,
+    identityResidual: Math.abs(dist(P, Q) - k * dist(P, BOnRoad)),
+  };
+}
+
+/**
+ * Rigorous Apollonius Weighted Minimum (阿氏圆加权最值 PA + k·PB):
+ * P moves on known circle (O, r), B lies OUTSIDE circle (|OB| > r).
+ * Pick inversion point C on ray OB with |OC|·|OB| = r² and k = r / |OB|.
+ * Guarantees ΔOPC ~ ΔOBP and k·|PB| = |PC| identically for every P on the circle.
+ */
+export function computeApolloniusWeightedMin(O: Pt, r: number, A: Pt, B: Pt, thetaP: number) {
+  const obVec = vecSub(B, O);
+  const obLen = Math.max(r + 0.15, Math.hypot(obVec.x, obVec.y));
+  const dir = normalizeVec(obVec);
+  const safeB = vecAdd(O, vecScale(dir, obLen));
+  const k = r / obLen;
+  const ocLen = (r * r) / obLen;
+  const C = vecAdd(O, vecScale(dir, ocLen));
+  const P = pointOnCircle(O, r, thetaP);
+  const pb = dist(P, safeB);
+  const pc = dist(P, C);
+  const pa = dist(P, A);
+  const weightedCurrent = pa + k * pb;
+  const weightedMin = dist(A, C);
+
+  // Optimal point P* is segment AC ∩ circle (O, r)
+  const lAC = lineThroughPoints(A, C);
+  const cands = lAC ? lineCircleIntersections(lAC, { center: O, radius: r }) : [];
+  let optP: Pt | null = null;
+  let bestVal = Number.POSITIVE_INFINITY;
+  for (const cand of cands) {
+    const val = dist(cand, A) + dist(cand, C);
+    if (val < bestVal) {
+      bestVal = val;
+      optP = cand;
+    }
+  }
+
+  return {
+    O,
+    r,
+    A,
+    B: safeB,
+    C,
+    P,
+    optP,
+    k,
+    ocLen,
+    obLen,
+    pb,
+    pc,
+    pa,
+    weightedCurrent,
+    weightedMin,
+    similarityResidual: Math.abs(k * pb - pc),
+    inversionResidual: Math.abs(ocLen * obLen - r * r),
+  };
+}
+
+/** Fixed-chord fixed-angle hidden circle (定弦定角 / 隐圆). */
+export function computeInscribedArcCircle(A: Pt, B: Pt, thetaRad: number): Circle2D | null {
+  const safeTheta = Math.max((15 * Math.PI) / 180, Math.min((165 * Math.PI) / 180, thetaRad));
+  const ab = dist(A, B);
+  if (ab < EPS) return null;
+  const sinT = Math.sin(safeTheta);
+  const radius = ab / (2 * sinT);
+  const mid = midpoint(A, B);
+  const dir = normalizeVec(vecSub(B, A));
+  const perpUp = pt(-dir.y, dir.x); // left normal (upper arc side)
+  const offset = (ab * 0.5) / Math.tan(safeTheta); // signed: + for acute, 0 for 90°, - for obtuse
+  return {
+    center: vecAdd(mid, vecScale(perpUp, offset)),
+    radius,
+  };
+}
+
+export type MovingPolygonShape = 'rectangle' | 'trapezoid' | 'triangle';
+
+export interface PolygonMovingAreaSample {
+  t: number; // normalized [0, 1] along perimeter walk
+  vertices: Pt[];
+  P: Pt;
+  area: number;
+  perimeter: number;
+}
+
+/**
+ * Evaluates a point P(t) moving uniformly along polygon boundary (excluding base AB)
+ * and computes exact area of △ABP as a piecewise function S(t).
+ */
+export function evaluatePolygonMovingPoint(shape: MovingPolygonShape, rawT: number): PolygonMovingAreaSample {
+  const t = Math.max(0, Math.min(1, rawT));
+  const vertices: Pt[] =
+    shape === 'rectangle'
+      ? [pt(-2.0, -1.2), pt(2.0, -1.2), pt(2.0, 1.4), pt(-2.0, 1.4)]
+      : shape === 'trapezoid'
+        ? [pt(-2.4, -1.2), pt(2.4, -1.2), pt(1.2, 1.5), pt(-1.6, 1.5)]
+        : [pt(-2.3, -1.2), pt(2.3, -1.2), pt(0.2, 1.8)];
+
+  const A = vertices[0];
+  const B = vertices[1];
+  // Build path segments starting at B, traversing remaining vertices back to A
+  const pathPts = [...vertices.slice(1), A];
+  const segLens: number[] = [];
+  let total = 0;
+  for (let i = 0; i < pathPts.length - 1; i++) {
+    const l = dist(pathPts[i], pathPts[i + 1]);
+    segLens.push(l);
+    total += l;
+  }
+
+  let rem = t * total;
+  let P = pathPts[0];
+  for (let i = 0; i < segLens.length; i++) {
+    if (rem <= segLens[i] || i === segLens.length - 1) {
+      const u = segLens[i] > EPS ? Math.max(0, Math.min(1, rem / segLens[i])) : 0;
+      P = lerpPt(pathPts[i], pathPts[i + 1], u);
+      break;
+    }
+    rem -= segLens[i];
+  }
+
+  const area = 0.5 * Math.abs(vecCross(vecSub(B, A), vecSub(P, A)));
+  return { t, vertices, P, area, perimeter: total };
+}
+
+export function computePolarizationCircleExtrema(A: Pt, B: Pt, circleCenter: Pt, circleRadius: number) {
+  const M = midpoint(A, B);
+  const abLen = dist(A, B);
+  const quarterAbSq = 0.25 * abLen * abLen;
+  const mcLen = dist(M, circleCenter);
+  const dir = mcLen > EPS ? normalizeVec(vecSub(circleCenter, M)) : pt(1, 0);
+  const pMax = vecAdd(circleCenter, vecScale(dir, circleRadius));
+  const pMin = vecAdd(circleCenter, vecScale(dir, -circleRadius));
+  const pmMin = Math.max(0, mcLen - circleRadius);
+  const pmMax = mcLen + circleRadius;
+  return {
+    M,
+    pMin,
+    pMax,
+    pmMin,
+    pmMax,
+    dotMin: pmMin * pmMin - quarterAbSq,
+    dotMax: pmMax * pmMax - quarterAbSq,
+  };
+}
+
+/** Computes exact intersection X of hand-in-hand segments AC & BD and angle matching apexRad. */
+export function computeHandInHandLineAngle(model: { A: Pt; B: Pt; C: Pt; D: Pt }, apexRad: number) {
+  const lAC = lineThroughPoints(model.A, model.C);
+  const lBD = lineThroughPoints(model.B, model.D);
+  const X = lAC && lBD ? lineIntersection(lAC, lBD) : null;
+  if (!X) return { intersection: null, matchedAngleRad: apexRad, ray1: model.C, ray2: model.D };
+  // Check raw angle between directed rays X->C and X->D (or flipped to avoid supplementary mismatch!)
+  const angSame = interiorAngle(X, model.C, model.D);
+  const angSup = Math.PI - angSame;
+  const pickFlip = Math.abs(angSup - apexRad) < Math.abs(angSame - apexRad);
+  const ray1 = model.C;
+  const ray2 = pickFlip ? vecAdd(X, vecSub(X, model.D)) : model.D;
+  return {
+    intersection: X,
+    matchedAngleRad: pickFlip ? angSup : angSame,
+    ray1,
+    ray2,
+  };
+}
+

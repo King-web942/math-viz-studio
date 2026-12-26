@@ -5,14 +5,25 @@ import {
   buildKShapeModel,
   circlePower,
   computeApolloniusCircle,
+  computeApolloniusWeightedMin,
+  computeCentroidMedianRatios,
+  computeChordPerpendicular,
+  computeExcenters,
   computeGeneralDrinkHorse,
+  computeHandInHandLineAngle,
+  computeHuBuGui,
+  computeInscribedArcCircle,
   computePolarization,
+  computePolarizationCircleExtrema,
   computePtolemy,
   computeTriangleGeometry,
   dist,
+  evaluatePolygonMovingPoint,
+  interiorAngle,
   lineCircleIntersections,
   lineThroughPoints,
   pointOnCircle,
+  pointToLineDist,
   pt,
   rotateScalePoint,
   tangentsFromPointToCircle,
@@ -135,5 +146,76 @@ describe('planeGeometry core kernel', () => {
     const ks = buildKShapeModel(0.2, 2.0, 1.5, 1.3);
     expect(ks.ratio1).toBeCloseTo(1.3, 8);
     expect(ks.ratio2).toBeCloseTo(1.3, 8);
+  });
+
+  it('verifies Phase 5B excenters, centroid 2:1 ratios, chord-perp theorem, and hand-in-hand line angle', () => {
+    const A = pt(-0.8, 2.6);
+    const B = pt(-3.0, -1.5);
+    const C = pt(3.2, -1.5);
+    const tri = computeTriangleGeometry(A, B, C);
+    const excenters = computeExcenters(A, B, C);
+    expect(excenters).toHaveLength(3);
+    const lBC = lineThroughPoints(B, C)!;
+    const lCA = lineThroughPoints(C, A)!;
+    const lAB = lineThroughPoints(A, B)!;
+    for (const ex of excenters) {
+      expect(pointToLineDist(ex.center, lBC)).toBeCloseTo(ex.radius, 8);
+      expect(pointToLineDist(ex.center, lCA)).toBeCloseTo(ex.radius, 8);
+      expect(pointToLineDist(ex.center, lAB)).toBeCloseTo(ex.radius, 8);
+    }
+
+    const mr = computeCentroidMedianRatios(tri);
+    expect(mr.ratioA).toBeCloseTo(2.0, 8);
+    expect(mr.ratioB).toBeCloseTo(2.0, 8);
+    expect(mr.ratioC).toBeCloseTo(2.0, 8);
+
+    const cp = computeChordPerpendicular(pt(0, 0), 3.0, 0.4, 2.3);
+    expect(cp.am).toBeCloseTo(cp.bm, 8);
+    expect(cp.pythagoreanResidual).toBeLessThan(1e-8);
+
+    for (const apex of [Math.PI / 3, Math.PI / 2, (2 * Math.PI) / 3]) {
+      const hih = buildHandInHandModel(pt(0, 0), 0.2, 1.4, apex, 2.0, 2.8, 1.0);
+      const angInfo = computeHandInHandLineAngle(hih, apex);
+      expect(angInfo.intersection).not.toBeNull();
+      expect(angInfo.matchedAngleRad).toBeCloseTo(apex, 6);
+    }
+  });
+
+  it('verifies Phase 5B HuBuGui, Apollonius inversion weighted min, inscribed arc, polygon S(t), and polarization circle extrema', () => {
+    // HuBuGui: |PQ| = sin(alpha) * |PB| identically
+    const hb = computeHuBuGui(pt(-2.6, 2.0), pt(2.6, 0), 0, Math.PI / 6, -0.5);
+    expect(hb.k).toBeCloseTo(0.5, 8);
+    expect(hb.identityResidual).toBeLessThan(1e-8);
+    expect(hb.weightedCurrent).toBeGreaterThanOrEqual(hb.weightedMin - 1e-8);
+
+    // Rigorous Apollonius inversion weighted min: |OC|·|OB|=r² and |k·PB - PC| < 1e-6 for ALL theta
+    for (const th of [0.1, 1.0, 2.3, 4.1, 5.7]) {
+      const am = computeApolloniusWeightedMin(pt(-1, 0), 1.6, pt(-2.2, 2.4), pt(3.4, 0), th);
+      expect(am.inversionResidual).toBeLessThan(1e-6);
+      expect(am.similarityResidual).toBeLessThan(1e-6);
+      expect(am.weightedCurrent).toBeGreaterThanOrEqual(am.weightedMin - 1e-6);
+    }
+
+    // Fixed-chord fixed-angle hidden circle: ∠APB stays strictly constant along upper arc
+    const A = pt(-2, 0);
+    const B = pt(2, 0);
+    const theta = Math.PI / 3;
+    const cir = computeInscribedArcCircle(A, B, theta)!;
+    const sampleTop = pointOnCircle(cir.center, cir.radius, Math.PI / 2);
+    expect(interiorAngle(sampleTop, A, B)).toBeCloseTo(theta, 6);
+
+    // Moving polygon area function S(t) on rectangle: strictly 0 at t=0 and t=1, plateau on top edge
+    const r0 = evaluatePolygonMovingPoint('rectangle', 0);
+    const rMid = evaluatePolygonMovingPoint('rectangle', 0.5);
+    const r1 = evaluatePolygonMovingPoint('rectangle', 1);
+    expect(r0.area).toBeCloseTo(0, 8);
+    expect(rMid.area).toBeGreaterThan(4.5);
+    expect(r1.area).toBeCloseTo(0, 8);
+
+    // Polarization circle extrema
+    const ex = computePolarizationCircleExtrema(pt(-2, -1), pt(2, -1), pt(1.5, 2), 1.0);
+    expect(ex.dotMin).toBeLessThan(ex.dotMax);
+    expect(computePolarization(ex.pMin, pt(-2, -1), pt(2, -1)).dot).toBeCloseTo(ex.dotMin, 6);
+    expect(computePolarization(ex.pMax, pt(-2, -1), pt(2, -1)).dot).toBeCloseTo(ex.dotMax, 6);
   });
 });

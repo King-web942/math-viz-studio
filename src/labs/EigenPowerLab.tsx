@@ -11,7 +11,8 @@ import {
   type Viewport2D,
 } from '../engines/canvas2d/coordinate';
 import type { DrawHelpers } from '../engines/canvas2d/draw';
-import { degToRad, formatDegAndRadLatex } from '../math/angleFormat';
+import { drawWorldAngleArc } from '../engines/canvas2d/geometryDraw';
+import { degToRad, formatDegAndRadLatex, formatDegBadgeLabel } from '../math/angleFormat';
 import {
   EIGEN_PRESETS,
   analyzeEigen2x2,
@@ -367,6 +368,20 @@ export default function EigenPowerLab() {
           const curr = scaledPts[i];
           drawSafeVector(helpers, prev.x, prev.y, curr.x, curr.y, theme.accentViolet, 1.8, 7, 3.5);
           helpers.drawPoint(curr.x, curr.y, theme.accentViolet, 3.5);
+        }
+        if (rawSlice.length >= 2 && Math.hypot(rawSlice[0].raw.x, rawSlice[0].raw.y) > 0.08 && Math.hypot(rawSlice[1].raw.x, rawSlice[1].raw.y) > 0.08) {
+          const a0 = Math.atan2(rawSlice[0].raw.y, rawSlice[0].raw.x);
+          const a1 = Math.atan2(rawSlice[1].raw.y, rawSlice[1].raw.x);
+          let stepAng = a1 - a0;
+          while (stepAng > Math.PI) stepAng -= Math.PI * 2;
+          while (stepAng < -Math.PI) stepAng += Math.PI * 2;
+          if (Math.abs(stepAng) > 0.05) {
+            drawWorldAngleArc(ctx, helpers, { x: 0, y: 0 }, scaledPts[0], scaledPts[1], theme.accentViolet, {
+              radiusPx: 26,
+              fill: 'rgba(124,58,237,0.14)',
+              label: `θ = ${formatDegBadgeLabel(stepAng)}`,
+            });
+          }
         }
         if (spiralScale < 1) {
           helpers.drawScreenLabel(

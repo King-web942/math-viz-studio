@@ -15,6 +15,7 @@ export interface Canvas2DPointerContext {
   width: number;
   height: number;
   viewport: Viewport2D;
+  altKey?: boolean;
 }
 
 export interface Canvas2DProps {
@@ -217,6 +218,7 @@ export function Canvas2D({
       width: rect.width,
       height: rect.height,
       viewport: viewportRef.current,
+      altKey: e.altKey,
     };
   };
 
@@ -318,7 +320,7 @@ export function Canvas2D({
       />
 
       {showToolbar && (
-        <div className="pointer-events-auto absolute right-3 top-3 flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 p-1 shadow-sm backdrop-blur-sm">
+        <div className="pointer-events-auto absolute right-3 top-3 flex items-center gap-1 rounded-xl border border-[var(--border-strong)]/70 bg-[var(--bg-surface)]/95 p-1 shadow-md backdrop-blur-md">
           {toolbarExtra}
           {showPiToggle && (
             <button

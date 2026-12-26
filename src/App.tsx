@@ -1,9 +1,13 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, Moon, RotateCcw, Sun } from 'lucide-react';
+import { Bookmark, Download, Menu, Moon, RotateCcw, Sun } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { SceneBookmarkModal } from './components/SceneBookmarkModal';
 import { Sidebar, type SidebarHandle } from './components/Sidebar';
+import { SceneBridgeProvider, useSceneBridgeController } from './context/SceneBridgeContext';
 import { ThemeContext } from './context/ThemeContext';
 import { LABS, findLabById } from './registry/labs';
+import { buildExportFilename, captureStageAsPngDataUrl, triggerPngDownload } from './utils/exportPng';
+import type { SceneBookmark } from './utils/sceneStorage';
 
 const THEME_STORAGE_KEY = 'mathviz-theme';
 
@@ -36,6 +40,15 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function App() {
+  return (
+    <SceneBridgeProvider>
+      <AppShell />
+    </SceneBridgeProvider>
+  );
+}
+
+function AppShell() {
+  const bridge = useSceneBridgeController();
   const [isDark, setIsDark] = useState<boolean>(readInitialTheme);
   const [activeLabId, setActiveLabId] = useState<string>(() => {
     const fromHash = readLabIdFromHash();
@@ -43,7 +56,10 @@ export function App() {
   });
   const [resetNonce, setResetNonce] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [bookmarkOpen, setBookmarkOpen] = useState(false);
+  const [exportToast, setExportToast] = useState<string | null>(null);
   const sidebarRef = useRef<SidebarHandle | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   // Sync Tailwind dark class & localStorage
   useEffect(() => {
@@ -147,6 +163,33 @@ export function App() {
   const activeLab = findLabById(LABS, activeLabId) ?? LABS[0];
   const ActiveComponent = activeLab.component;
 
+  const handleExportPng = useCallback(async () => {
+    try {
+      const result = await captureStageAsPngDataUrl(stageRef.current, isDark);
+      const filename = buildExportFilename(activeLab.title);
+      triggerPngDownload(result.dataUrl, filename);
+      setExportToast(`已导出高清 PNG（${result.width}×${result.height}）`);
+    } catch (err) {
+      setExportToast(err instanceof Error ? err.message : '导出 PNG 失败');
+    }
+    window.setTimeout(() => setExportToast(null), 2600);
+  }, [activeLab.title, isDark]);
+
+  const handleRestoreBookmark = useCallback(
+    (bm: SceneBookmark) => {
+      if (bm.hasFullState && bridge) {
+        bridge.queueRestore(bm.labId, bm.state);
+      }
+      if (bm.labId !== activeLabId) {
+        setActiveLabId(bm.labId);
+        setResetNonce(0);
+      }
+      setExportToast(`已读取场景「${bm.name}」`);
+      window.setTimeout(() => setExportToast(null), 2600);
+    },
+    [activeLabId, bridge],
+  );
+
   return (
     <ThemeContext.Provider value={themeValue}>
       <div className="flex h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
@@ -207,6 +250,26 @@ export function App() {
               </div>
               <button
                 type="button"
+                onClick={() => setBookmarkOpen(true)}
+                aria-label="打开场景收藏夹"
+                title="保存/读取/导入导出场景快照"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <Bookmark className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">场景收藏</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExportPng()}
+                aria-label="导出高清 PNG"
+                title="一键导出当前画布为高清 PNG（兼容 2D 与 3D）"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">导出 PNG</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleResetLab}
                 aria-label="重置当前实验"
                 title="重置当前实验参数与视角"
@@ -228,7 +291,7 @@ export function App() {
           </header>
 
           {/* Lab Stage */}
-          <div className="min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
+          <div ref={stageRef} className="min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
             <ErrorBoundary resetKey={`${activeLab.id}-${resetNonce}`}>
               <Suspense
                 fallback={
@@ -242,6 +305,24 @@ export function App() {
             </ErrorBoundary>
           </div>
         </main>
+
+        <SceneBookmarkModal
+          open={bookmarkOpen}
+          onClose={() => setBookmarkOpen(false)}
+          activeLabId={activeLab.id}
+          activeLabTitle={activeLab.title}
+          hasFullBridge={Boolean(bridge && bridge.registeredLabId === activeLab.id)}
+          captureCurrentState={() =>
+            bridge ? bridge.captureCurrentLab(activeLab.id) : { hasFullState: false, state: {} }
+          }
+          onRestoreBookmark={handleRestoreBookmark}
+        />
+
+        {exportToast && (
+          <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-lg">
+            {exportToast}
+          </div>
+        )}
       </div>
     </ThemeContext.Provider>
   );

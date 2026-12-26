@@ -25,6 +25,7 @@ export interface AutoParamsController {
   setValue: (name: string, nextValue: number) => void;
   setBounds: (name: string, patch: Partial<Pick<AutoParamConfig, 'min' | 'max' | 'step'>>) => void;
   togglePlay: (name: string) => void;
+  importConfigs: (incoming: unknown) => void;
 }
 
 const DEFAULT_PARAM_CONFIG: AutoParamConfig = {
@@ -156,6 +157,28 @@ export function useAutoParams(
     });
   }, []);
 
+  const importConfigs = useCallback((incoming: unknown) => {
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return;
+    setConfigs((prev) => {
+      const next = { ...prev };
+      for (const [k, raw] of Object.entries(incoming as Record<string, unknown>)) {
+        if (!raw || typeof raw !== 'object') continue;
+        const c = raw as Partial<AutoParamConfig>;
+        if (typeof c.value !== 'number' || !Number.isFinite(c.value)) continue;
+        const base = prev[k] ?? DEFAULT_PARAM_CONFIG;
+        next[k] = {
+          value: c.value,
+          min: typeof c.min === 'number' && Number.isFinite(c.min) ? c.min : base.min,
+          max: typeof c.max === 'number' && Number.isFinite(c.max) ? c.max : base.max,
+          step: typeof c.step === 'number' && c.step > 0 ? c.step : base.step,
+          playing: false,
+          dir: c.dir === -1 ? -1 : 1,
+        };
+      }
+      return next;
+    });
+  }, []);
+
   const values = useMemo(() => {
     const out: Record<string, number> = {};
     for (const [k, cfg] of Object.entries(configs)) {
@@ -172,6 +195,7 @@ export function useAutoParams(
     setValue,
     setBounds,
     togglePlay,
+    importConfigs,
   };
 }
 

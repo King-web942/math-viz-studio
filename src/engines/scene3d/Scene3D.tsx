@@ -9,7 +9,9 @@ import {
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Grid3X3, RotateCcw } from 'lucide-react';
+import { registerWebGLCapturer } from '../../utils/exportPng';
 import { disposeObject3D, disposeSceneResources } from './dispose';
+import { create3DAxisLabelSprite } from './labelSprite';
 
 export interface Scene3DContext {
   scene: THREE.Scene;
@@ -21,6 +23,7 @@ export interface Scene3DContext {
 
 export interface Scene3DHandle {
   resetCamera: () => void;
+  capturePngDataUrl: () => { dataUrl: string; width: number; height: number } | null;
 }
 
 interface Scene3DProps {
@@ -33,31 +36,6 @@ interface Scene3DProps {
   onMountScene?: (ctx: Scene3DContext) => (() => void) | void;
   onFrame?: (ctx: Scene3DContext, deltaSeconds: number) => void;
   className?: string;
-}
-
-function createAxisLabelSprite(text: string, color: string): THREE.Sprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, 64, 64);
-    ctx.font = 'bold 34px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = color;
-    ctx.fillText(text, 32, 32);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  const material = new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    depthTest: false,
-  });
-  const sprite = new THREE.Sprite(material);
-  sprite.scale.set(0.28, 0.28, 1);
-  return sprite;
 }
 
 function buildHelpersGroup(isDark: boolean, showGrid: boolean, showAxes: boolean): THREE.Group {
@@ -80,12 +58,13 @@ function buildHelpersGroup(isDark: boolean, showGrid: boolean, showAxes: boolean
     const zArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), origin, len, 0x3b82f6, 0.16, 0.09);
     group.add(xArrow, yArrow, zArrow);
 
-    const lx = createAxisLabelSprite('X', isDark ? '#fca5a5' : '#dc2626');
-    lx.position.set(len + 0.2, 0, 0);
-    const ly = createAxisLabelSprite('Y', isDark ? '#6ee7b7' : '#059669');
-    ly.position.set(0, len + 0.2, 0);
-    const lz = createAxisLabelSprite('Z', isDark ? '#93c5fd' : '#2563eb');
-    lz.position.set(0, 0, len + 0.2);
+    const halo = isDark ? 'rgba(11,18,32,0.92)' : 'rgba(244,247,251,0.92)';
+    const lx = create3DAxisLabelSprite('X', { color: isDark ? '#fca5a5' : '#dc2626', haloColor: halo });
+    lx.position.set(len + 0.24, 0, 0);
+    const ly = create3DAxisLabelSprite('Y', { color: isDark ? '#6ee7b7' : '#059669', haloColor: halo });
+    ly.position.set(0, len + 0.24, 0);
+    const lz = create3DAxisLabelSprite('Z', { color: isDark ? '#93c5fd' : '#2563eb', haloColor: halo });
+    lz.position.set(0, 0, len + 0.24);
     group.add(lx, ly, lz);
   }
 
@@ -129,6 +108,17 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
       ctx.camera.position.set(...camPosRef.current);
       ctx.controls.target.set(...targetRef.current);
       ctx.controls.update();
+    },
+    capturePngDataUrl: () => {
+      const ctx = contextRef.current;
+      if (!ctx) return null;
+      ctx.controls.update();
+      ctx.renderer.render(ctx.scene, ctx.camera);
+      return {
+        dataUrl: ctx.renderer.domElement.toDataURL('image/png'),
+        width: ctx.renderer.domElement.width,
+        height: ctx.renderer.domElement.height,
+      };
     },
   }));
 
@@ -196,6 +186,18 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
 
     const cleanupUser = onMountRef.current?.(sceneCtx);
 
+    const unregisterCapture = registerWebGLCapturer(() => {
+      const cur = contextRef.current;
+      if (!cur) return null;
+      cur.controls.update();
+      cur.renderer.render(cur.scene, cur.camera);
+      return {
+        dataUrl: cur.renderer.domElement.toDataURL('image/png'),
+        width: cur.renderer.domElement.width,
+        height: cur.renderer.domElement.height,
+      };
+    });
+
     const observer = new ResizeObserver(() => {
       const w = Math.max(1, container.clientWidth);
       const h = Math.max(1, container.clientHeight);
@@ -224,6 +226,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
       disposed = true;
       window.cancelAnimationFrame(rafId);
       observer.disconnect();
+      unregisterCapture();
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       if (typeof cleanupUser === 'function') {

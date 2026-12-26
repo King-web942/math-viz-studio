@@ -128,6 +128,9 @@ describe('lab registry', () => {
     expect(filterLabs(LAB_METADATA, '离心率', '全部').map((l) => l.id)).toEqual([
       'conic-eccentricity',
     ]);
+    expect(filterLabs(LAB_METADATA, '解析几何工坊', '全部').map((l) => l.id)).toEqual([
+      'conic-eccentricity',
+    ]);
     expect(filterLabs(LAB_METADATA, 'Three.js', '全部').map((l) => l.id)).toEqual([
       'solid-cross-section-3d',
       'area-solid-revolution',

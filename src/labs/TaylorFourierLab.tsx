@@ -4,10 +4,11 @@ import { AutoParamSliders, FormulaInput, useAutoParams } from '../components/For
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { useSceneBridge } from '../context/SceneBridgeContext';
 import { useTheme } from '../context/ThemeContext';
 import { Canvas2D, type Canvas2DPointerContext } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, type Viewport2D } from '../engines/canvas2d/coordinate';
-import type { DrawHelpers } from '../engines/canvas2d/draw';
+import { createDrawHelpers, MATH_CANVAS_FONT, type DrawHelpers } from '../engines/canvas2d/draw';
 import {
   degToRad,
   formatDegAndRadLatex,
@@ -171,6 +172,62 @@ export default function TaylorFourierLab() {
     screenX: number;
     screenY: number;
   } | null>(null);
+
+  useSceneBridge('taylor-fourier-series', {
+    captureState: () => ({
+      tab,
+      taylorXAxisUnit,
+      taylorId,
+      customTaylorExpr,
+      x0,
+      order,
+      probeX,
+      taylorVp,
+      waveId,
+      customFourierExpr,
+      numTerms,
+      tPhase,
+      gibbsZoom,
+      constMode,
+      seriesKind,
+      seriesParam,
+      seriesMaxN,
+      cobwebExpr,
+      cobwebA0,
+      cobwebSteps,
+      cobwebVp,
+      taylorParams: taylorAutoParams.configs,
+      fourierParams: fourierAutoParams.configs,
+      cobwebParams: cobwebAutoParams.configs,
+    }),
+    restoreState: (s) => {
+      setPlaying(false);
+      if (s.tab === 'taylor' || s.tab === 'fourier' || s.tab === 'constant') setTab(s.tab);
+      if (s.taylorXAxisUnit === 'number' || s.taylorXAxisUnit === 'pi') setTaylorXAxisUnit(s.taylorXAxisUnit);
+      if (typeof s.taylorId === 'string') setTaylorId(s.taylorId);
+      if (typeof s.customTaylorExpr === 'string') setCustomTaylorExpr(s.customTaylorExpr);
+      if (typeof s.x0 === 'number') setX0(s.x0);
+      if (typeof s.order === 'number') setOrder(s.order);
+      if (typeof s.probeX === 'number') setProbeX(s.probeX);
+      if (s.taylorVp && typeof s.taylorVp === 'object') setTaylorVp(s.taylorVp as Viewport2D);
+      if (typeof s.waveId === 'string') setWaveId(s.waveId as FourierWaveId | 'custom');
+      if (typeof s.customFourierExpr === 'string') setCustomFourierExpr(s.customFourierExpr);
+      if (typeof s.numTerms === 'number') setNumTerms(s.numTerms);
+      if (typeof s.tPhase === 'number') setTPhase(s.tPhase);
+      if (typeof s.gibbsZoom === 'boolean') setGibbsZoom(s.gibbsZoom);
+      if (s.constMode === 'series' || s.constMode === 'cobweb') setConstMode(s.constMode);
+      if (typeof s.seriesKind === 'string') setSeriesKind(s.seriesKind as ConstantSeriesKind);
+      if (typeof s.seriesParam === 'number') setSeriesParam(s.seriesParam);
+      if (typeof s.seriesMaxN === 'number') setSeriesMaxN(s.seriesMaxN);
+      if (typeof s.cobwebExpr === 'string') setCobwebExpr(s.cobwebExpr);
+      if (typeof s.cobwebA0 === 'number') setCobwebA0(s.cobwebA0);
+      if (typeof s.cobwebSteps === 'number') setCobwebSteps(s.cobwebSteps);
+      if (s.cobwebVp && typeof s.cobwebVp === 'object') setCobwebVp(s.cobwebVp as Viewport2D);
+      if (s.taylorParams) taylorAutoParams.importConfigs(s.taylorParams);
+      if (s.fourierParams) fourierAutoParams.importConfigs(s.fourierParams);
+      if (s.cobwebParams) cobwebAutoParams.importConfigs(s.cobwebParams);
+    },
+  });
 
   // Fourier animation
   useEffect(() => {
@@ -507,6 +564,36 @@ export default function TaylorFourierLab() {
           tipY = last.endY;
         }
       }
+
+      if (waveId !== 'custom') {
+        const links = computeEpicycles(waveId, numTerms, tPhase);
+        const firstLink = links[0];
+        if (firstLink && firstLink.radius * unitR >= 22) {
+          const arcR = Math.min(24, firstLink.radius * unitR * 0.45);
+          ctx.save();
+          ctx.strokeStyle = theme.muted;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(circleCx, circleCy);
+          ctx.lineTo(circleCx + firstLink.radius * unitR, circleCy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const normT = ((tPhase % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+          ctx.strokeStyle = theme.accentCyan;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(circleCx, circleCy, arcR, 0, -normT, true);
+          ctx.stroke();
+          ctx.font = MATH_CANVAS_FONT(11, 'bold');
+          ctx.fillStyle = theme.accentCyan;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`t = ${formatDegBadgeLabel(normT)}`, circleCx + arcR + 6, circleCy - 10);
+          ctx.restore();
+        }
+      }
+      void createDrawHelpers;
 
       const tipSx = circleCx + tipX * unitR;
       const tipSy = circleCy - tipY * unitR;

@@ -3,6 +3,7 @@ import { Pause, Play, RotateCcw, StepForward } from 'lucide-react';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { useSceneBridge } from '../context/SceneBridgeContext';
 import { useTheme } from '../context/ThemeContext';
 import { formatRadianBoundLatex } from '../math/angleFormat';
 import { Canvas2D, type Canvas2DPointerContext } from '../engines/canvas2d/Canvas2D';
@@ -87,6 +88,34 @@ export default function IvtBisectionLab() {
   const [playing, setPlaying] = useState<boolean>(false);
   const [viewport, setViewport] = useState<Viewport2D>(DEFAULT_VIEWPORT);
   const [xAxisUnit, setXAxisUnit] = useState<'number' | 'pi'>('number');
+
+  useSceneBridge('ivt-bisection', {
+    captureState: () => ({
+      fnId,
+      customExpr,
+      param,
+      a,
+      b,
+      c,
+      visibleCount,
+      viewport,
+      xAxisUnit,
+      autoParams: autoParams.configs,
+    }),
+    restoreState: (s) => {
+      setPlaying(false);
+      if (typeof s.fnId === 'string') setFnId(s.fnId);
+      if (typeof s.customExpr === 'string') setCustomExpr(s.customExpr);
+      if (typeof s.param === 'number') setParam(s.param);
+      if (typeof s.a === 'number') setA(s.a);
+      if (typeof s.b === 'number') setB(s.b);
+      if (typeof s.c === 'number') setC(s.c);
+      if (typeof s.visibleCount === 'number') setVisibleCount(s.visibleCount);
+      if (s.viewport && typeof s.viewport === 'object') setViewport(s.viewport as Viewport2D);
+      if (s.xAxisUnit === 'number' || s.xAxisUnit === 'pi') setXAxisUnit(s.xAxisUnit);
+      if (s.autoParams) autoParams.importConfigs(s.autoParams);
+    },
+  });
 
   const dragTargetRef = useRef<'a' | 'b' | 'c' | null>(null);
 

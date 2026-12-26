@@ -6,7 +6,11 @@ import { SliderControl } from '../components/SliderControl';
 import { useTheme } from '../context/ThemeContext';
 import { Canvas2D, type Canvas2DPointerContext } from '../engines/canvas2d/Canvas2D';
 import type { Viewport2D } from '../engines/canvas2d/coordinate';
-import { drawVerticalPiFraction, type DrawHelpers } from '../engines/canvas2d/draw';
+import {
+  drawVerticalPiFraction,
+  MATH_CANVAS_FONT,
+  type DrawHelpers,
+} from '../engines/canvas2d/draw';
 import {
   degToRad,
   formatDegAndRadLatex,
@@ -66,7 +70,10 @@ function drawMathRuns(
 }
 import {
   computeTrigState,
-  formatPiLatex,
+  formatTrigEquationLatex,
+  formatTrigPeriodLatex,
+  normalizeAngle,
+  sampleGeneralizedAngleArc,
   sampleTrigWave,
   type TrigMode,
 } from '../math/trig';
@@ -139,6 +146,11 @@ export default function TrigUnitCircleLab() {
     const dy = cy - info.screen.y;
     let angle = Math.atan2(dy, dx);
     if (angle < 0) angle += Math.PI * 2;
+    if (!info.altKey) {
+      const step = Math.PI / 36; // 5° default snap
+      angle = Math.round(angle / step) * step;
+      if (angle >= Math.PI * 2 - 1e-6) angle = 0;
+    }
     setPlaying(false);
     setTheta(angle);
   }, []);
@@ -193,7 +205,7 @@ export default function TrigUnitCircleLab() {
       ctx.restore();
 
       // Panel headers
-      helpers.drawScreenLabel('单位圆（可拖拽圆周动点）', 16, 22, theme.tickText, {
+      helpers.drawScreenLabel('单位圆（拖拽 5° 吸附，按 Alt 微调）', 16, 22, theme.tickText, {
         font: '600 11px system-ui, sans-serif',
         bg: false,
       });
@@ -262,6 +274,17 @@ export default function TrigUnitCircleLab() {
       ctx.stroke();
       ctx.restore();
 
+      // Secondary phase indicator when ω ≠ 1 or φ ≠ 0 so raw θ vs ωθ+φ are both explicit
+      if (Math.abs(omega - 1) > 1e-3 || Math.abs(phi) > 1e-3) {
+        helpers.drawScreenLabel(
+          `相位角 ωθ+φ = ${formatDegBadgeLabel(trigState.phase)}`,
+          16,
+          40,
+          theme.accentViolet,
+          { font: MATH_CANVAS_FONT(11, 'normal'), bg: true },
+        );
+      }
+
       // Angle geometric values
       const cosT = trigState.cosTheta;
       const sinT = trigState.sinTheta;
@@ -274,34 +297,129 @@ export default function TrigUnitCircleLab() {
       const qx = circleCx + cosT * refR;
       const qy = circleCy - sinT * refR;
 
-      // Angle wedge fill & arc
-      const wedgeR = Math.min(28, Math.min(unitR, refR) * 0.42);
+      // Generalized angle arc (uses true rawTheta, NEVER truncated % 360)
+      const rawTheta = trigState.rawTheta;
+      const remTheta = normalizeAngle(rawTheta);
+      const minCircleR = Math.min(unitR, refR);
+      const wedgeR = Math.min(28, minCircleR * 0.42);
+      const arcSample = sampleGeneralizedAngleArc(rawTheta, {
+        baseRadius: wedgeR,
+        maxRadius: minCircleR * 0.62,
+        spiralGapPerTurn: 11,
+      });
+
       ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(circleCx, circleCy);
-      ctx.arc(circleCx, circleCy, wedgeR, 0, -trigState.normalizedTheta, true);
-      ctx.closePath();
-      ctx.fillStyle = theme.isDark ? 'rgba(96,165,250,0.18)' : 'rgba(37,99,235,0.12)';
-      ctx.fill();
-      ctx.strokeStyle = theme.primary;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(circleCx, circleCy, wedgeR, 0, -trigState.normalizedTheta, true);
-      ctx.stroke();
+      if (arcSample) {
+        // Subtle sector fill for the remainder turn
+        const fillR = arcSample.endRadius;
+        if (arcSample.isSpiral) {
+          if (remTheta > 1e-3) {
+            ctx.beginPath();
+            ctx.moveTo(circleCx, circleCy);
+            ctx.arc(circleCx, circleCy, fillR, 0, -remTheta, true);
+            ctx.closePath();
+            ctx.fillStyle = theme.isDark ? 'rgba(96,165,250,0.14)' : 'rgba(37,99,235,0.09)';
+            ctx.fill();
+          }
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(circleCx, circleCy);
+          ctx.arc(circleCx, circleCy, fillR, 0, -rawTheta, rawTheta > 0);
+          ctx.closePath();
+          ctx.fillStyle = theme.isDark ? 'rgba(96,165,250,0.18)' : 'rgba(37,99,235,0.12)';
+          ctx.fill();
+        }
+
+        // Compute arrowhead tip strictly ON the terminal ray (zero overshoot!)
+        const tip = arcSample.points[arcSample.points.length - 1];
+        const tipX = circleCx + tip.x;
+        const tipY = circleCy - tip.y;
+        const tx = arcSample.tipTangent.x;
+        const ty = -arcSample.tipTangent.y; // math tangent (y up) -> canvas (y down)
+        const arrowLen = 7.5;
+        const arrowHalfW = 3.6;
+        const retreatPx = arrowLen - 1.5;
+
+        // Build arc stroke trimmed back so the stroke body ends cleanly inside the arrowhead base
+        const pts = arcSample.points;
+        let stopIdx = pts.length - 1;
+        let distBack = 0;
+        while (stopIdx > 1) {
+          const a = pts[stopIdx];
+          const b = pts[stopIdx - 1];
+          distBack += Math.hypot(a.x - b.x, a.y - b.y);
+          stopIdx -= 1;
+          if (distBack >= retreatPx) break;
+        }
+
+        // Stroke circular arc or Archimedes spiral (stopping short of tip)
+        ctx.strokeStyle = theme.primary;
+        ctx.lineWidth = arcSample.isSpiral ? 1.8 : 1.65;
+        ctx.beginPath();
+        for (let i = 0; i <= stopIdx; i++) {
+          const sx = circleCx + pts[i].x;
+          const sy = circleCy - pts[i].y;
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+
+        // Crisp filled triangular direction arrowhead stopping strictly at (tipX, tipY)
+        ctx.fillStyle = theme.primary;
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX - tx * arrowLen - ty * arrowHalfW, tipY - ty * arrowLen + tx * arrowHalfW);
+        ctx.lineTo(tipX - tx * arrowLen + ty * arrowHalfW, tipY - ty * arrowLen - tx * arrowHalfW);
+        ctx.closePath();
+        ctx.fill();
+      }
       ctx.restore();
 
-      // Angle θ label along wedge bisector (nudged off axes when near 0°/90°/180°/270°)
-      const bisector = trigState.normalizedTheta * 0.5;
-      let thX = circleCx + (wedgeR + 13) * Math.cos(bisector);
-      let thY = circleCy - (wedgeR + 13) * Math.sin(bisector);
-      if (Math.abs(thY - circleCy) < 10) thY -= 10;
-      if (Math.abs(thX - circleCx) < 10) thX += 10;
+      // Angle θ label showing TRUE generalized angle (e.g. 410°), strictly using lining numerals (MATH_CANVAS_FONT)
+      // and ALWAYS staying inside the arc's own quadrant right outside the arc
+      const thText = `θ = ${formatDegBadgeLabel(rawTheta)}`;
       ctx.save();
-      ctx.font = 'italic 600 13px "KaTeX_Math", "Cambria Math", "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = theme.primary;
+      ctx.font = MATH_CANVAS_FONT(12, 'normal');
+      const thHalfW = ctx.measureText(thText).width * 0.5 + 4;
+      const thDist = (arcSample ? arcSample.endRadius : wedgeR) + 18;
+      let labelAng: number;
+      if (remTheta < 0.06) {
+        // 0°, 360°, 720° -> cleanly just above +x axis in Q1
+        labelAng = (28 * Math.PI) / 180;
+      } else if (remTheta <= Math.PI / 2) {
+        // Q1 (e.g. 60°, 410°): strictly keep inside Q1, never push across y-axis into Q2
+        labelAng = Math.max(0.28, Math.min(remTheta * 0.5, Math.PI / 2 - 0.24));
+      } else {
+        labelAng = remTheta * 0.5;
+        // Nudge slightly inside the swept arc if bisector lands right on an axis
+        const nudge = (10 * Math.PI) / 180;
+        const sinL = Math.sin(labelAng);
+        const cosL = Math.cos(labelAng);
+        if (Math.abs(sinL * thDist) < 12) {
+          labelAng += sinL >= 0 ? -nudge : nudge;
+        } else if (Math.abs(cosL * thDist) < 14) {
+          labelAng += cosL >= 0 ? -nudge : nudge;
+        }
+      }
+
+      let bestX = circleCx + thDist * Math.cos(labelAng);
+      let bestY = circleCy - thDist * Math.sin(labelAng);
+      if (remTheta <= Math.PI / 2) {
+        bestX = Math.max(circleCx + thHalfW + 4, bestX);
+        bestY = Math.min(circleCy - 12, bestY);
+      }
+      bestX = Math.max(thHalfW + 8, Math.min(splitX - thHalfW - 8, bestX));
+      bestY = Math.max(54, Math.min(height - 20, bestY));
+
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('θ', thX, thY);
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+      ctx.strokeStyle = theme.background;
+      ctx.lineWidth = 4;
+      ctx.strokeText(thText, bestX, bestY);
+      ctx.fillStyle = theme.primary;
+      ctx.fillText(thText, bestX, bestY);
       ctx.restore();
 
       // Radius vector from origin through P out to Q (radius = A when A ≠ 1)
@@ -517,7 +635,7 @@ export default function TrigUnitCircleLab() {
         ctx.stroke();
         if (k === 0 || k % 2 === 0 || waveW > 420) {
           const parts = formatPiTickParts(val, 2, 1);
-          drawVerticalPiFraction(ctx, sx, circleCy + 6, parts, theme.tickText, 11);
+          drawVerticalPiFraction(ctx, k === 0 ? sx + 7 : sx, circleCy + 6, parts, theme.tickText, 11);
         }
       }
       ctx.restore();
@@ -638,9 +756,8 @@ export default function TrigUnitCircleLab() {
     [amplitude, mode, omega, phi, theta, trigState],
   );
 
-  const fnName = mode;
-  const phiStr = phi === 0 ? '' : phi > 0 ? ` + ${formatPiLatex(phi)}` : ` - ${formatPiLatex(-phi)}`;
-  const liveEquation = `y = ${amplitude.toFixed(2)}\\${fnName}\\left(${omega.toFixed(2)}\\theta${phiStr}\\right)`;
+  const liveEquation = formatTrigEquationLatex(mode, amplitude, omega, phi);
+  const periodLatex = formatTrigPeriodLatex(mode, omega);
   const tanDisplay =
     trigState.tanTheta === null ? '\\text{未定义（渐近线）}' : trigState.tanTheta.toFixed(3);
   const waveDisplay =
@@ -820,7 +937,7 @@ export default function TrigUnitCircleLab() {
               />
             </div>
             <div className="rounded-lg bg-[var(--bg-elevated)] px-2.5 py-2 border border-[var(--border-subtle)]">
-              <MathFormula latex={`T = ${trigState.period.toFixed(2)}`} />
+              <MathFormula latex={`T ${periodLatex.startsWith('\\approx') ? '' : '= '}${periodLatex}`} />
             </div>
             <div className="rounded-lg bg-[var(--bg-elevated)] px-2.5 py-2 border border-[var(--border-subtle)]">
               <MathFormula latex={`\\sin\\theta = ${trigState.sinTheta.toFixed(3)}`} />

@@ -4,11 +4,13 @@ import { RotateCcw } from 'lucide-react';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { useSceneBridge } from '../context/SceneBridgeContext';
 import { useTheme } from '../context/ThemeContext';
 import { AutoParamSliders, FormulaInput, useAutoParams } from '../components/FormulaInput';
 import { useInteractiveQuality } from '../hooks/useQualityThrottle';
 import { Scene3D, type Scene3DContext } from '../engines/scene3d/Scene3D';
 import { disposeObject3D } from '../engines/scene3d/dispose';
+import { create3DAxisLabelSprite } from '../engines/scene3d/labelSprite';
 import {
   numericalPartialX,
   numericalPartialY,
@@ -28,31 +30,6 @@ const BOTTOM_PLANE_Y = -1.3;
 
 function toThree(x: number, y: number, z: number): THREE.Vector3 {
   return new THREE.Vector3(x, z, -y);
-}
-
-function createTextSprite(text: string, color: string): THREE.Sprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, 64, 64);
-    ctx.font = 'bold 34px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = color;
-    ctx.fillText(text, 32, 32);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  const material = new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    depthTest: false,
-  });
-  const sprite = new THREE.Sprite(material);
-  sprite.scale.set(0.28, 0.28, 1);
-  return sprite;
 }
 
 function addSafeArrow(
@@ -88,12 +65,13 @@ function buildCustomAxes(isDark: boolean): THREE.Group {
   addSafeArrow(group, new THREE.Vector3(0, 0, -1), origin, len, 0x10b981);
   addSafeArrow(group, new THREE.Vector3(0, 1, 0), origin, len, 0x3b82f6);
 
-  const lx = createTextSprite('X', isDark ? '#fca5a5' : '#dc2626');
-  lx.position.set(len + 0.2, 0, 0);
-  const ly = createTextSprite('Y', isDark ? '#6ee7b7' : '#059669');
-  ly.position.set(0, 0, -(len + 0.2));
-  const lz = createTextSprite('Z', isDark ? '#93c5fd' : '#2563eb');
-  lz.position.set(0, len + 0.2, 0);
+  const halo = isDark ? 'rgba(11,18,32,0.92)' : 'rgba(244,247,251,0.92)';
+  const lx = create3DAxisLabelSprite('X', { color: isDark ? '#fca5a5' : '#dc2626', haloColor: halo });
+  lx.position.set(len + 0.24, 0, 0);
+  const ly = create3DAxisLabelSprite('Y', { color: isDark ? '#6ee7b7' : '#059669', haloColor: halo });
+  ly.position.set(0, 0, -(len + 0.24));
+  const lz = create3DAxisLabelSprite('Z', { color: isDark ? '#93c5fd' : '#2563eb', haloColor: halo });
+  lz.position.set(0, len + 0.24, 0);
 
   group.add(lx, ly, lz);
   return group;
@@ -476,6 +454,31 @@ export default function MultivariateSurfaceLab() {
   const [showNormal, setShowNormal] = useState<boolean>(true);
   const [showGradField, setShowGradField] = useState<boolean>(true);
 
+  useSceneBridge('multivariate-surface-3d', {
+    captureState: () => ({
+      fnId,
+      customExpr,
+      x0,
+      y0,
+      showTangentPlane,
+      showPartials,
+      showNormal,
+      showGradField,
+      autoParams: autoParams.configs,
+    }),
+    restoreState: (s) => {
+      if (typeof s.fnId === 'string') setFnId(s.fnId);
+      if (typeof s.customExpr === 'string') setCustomExpr(s.customExpr);
+      if (typeof s.x0 === 'number') setX0(s.x0);
+      if (typeof s.y0 === 'number') setY0(s.y0);
+      if (typeof s.showTangentPlane === 'boolean') setShowTangentPlane(s.showTangentPlane);
+      if (typeof s.showPartials === 'boolean') setShowPartials(s.showPartials);
+      if (typeof s.showNormal === 'boolean') setShowNormal(s.showNormal);
+      if (typeof s.showGradField === 'boolean') setShowGradField(s.showGradField);
+      if (s.autoParams) autoParams.importConfigs(s.autoParams);
+    },
+  });
+
   const sceneCtxRef = useRef<Scene3DContext | null>(null);
   const surfaceGroupRef = useRef<THREE.Group | null>(null);
   const dynamicGroupRef = useRef<THREE.Group | null>(null);
@@ -679,7 +682,8 @@ export default function MultivariateSurfaceLab() {
           isDark={isDark}
           showAxes={false}
           onMountScene={handleMountScene}
-          initialCameraPosition={[4.6, 3.3, 4.9]}
+          initialCameraPosition={[5.6, 3.8, 6.0]}
+          initialTarget={[0, 0.35, 0]}
         />
       }
       controls={

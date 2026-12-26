@@ -4,7 +4,10 @@ import {
   computeMongeCircle,
   computeOpticalReflection,
   computeParabolaFocalChord,
+  computePolarCrossChordConstruction,
+  computePolarFixedPointForVerticalLine,
   computePolarLine,
+  computeThirdDefinition,
   intersectLineWithConic,
 } from '../conicsWorkshop';
 
@@ -101,5 +104,94 @@ describe('conicsWorkshop analytic geometry kernel', () => {
     const par = computeMongeCircle('parabola', 3, 2, 1.8, Math.PI / 3);
     expect(par.isParabolaDirectrix).toBe(true);
     expect(par.intersection!.x).toBeCloseTo(-0.9, 8);
+  });
+
+  it('verifies Phase 5B focal perimeter, ellipse max angle, third definition, parabola reciprocal sum, and polar fixed point', () => {
+    const el = computeFocalTriangle('ellipse', 3.0, 2.0, Math.PI / 2);
+    const cEl = Math.sqrt(5);
+    expect(el.perimeter).toBeCloseTo(2 * 3 + 2 * cEl, 8);
+    expect(el.maxAngleRad).toBeCloseTo(el.thetaRad, 6);
+
+    const hyp = computeFocalTriangle('hyperbola', 2.0, 1.5, Math.PI / 4);
+    expect(hyp.maxAngleRad).toBeNull();
+
+    // Third definition: k_PA * k_PB = e² - 1
+    const tdEl = computeThirdDefinition('ellipse', 3.0, 2.0, 0.5, 1.7);
+    expect(tdEl.residual).not.toBeNull();
+    expect(tdEl.residual!).toBeLessThan(1e-8);
+    expect(tdEl.eSquaredMinusOne).toBeCloseTo(-4 / 9, 8);
+
+    const tdHyp = computeThirdDefinition('hyperbola', 3.0, 2.0, 0.6, 1.1);
+    expect(tdHyp.residual).not.toBeNull();
+    expect(tdHyp.residual!).toBeLessThan(1e-8);
+    expect(tdHyp.eSquaredMinusOne).toBeCloseTo(4 / 9, 8);
+
+    // Parabola focal chord: |AB| = x1 + x2 + p and 1/|AF| + 1/|BF| = 2/p
+    for (const angle of [Math.PI / 6, Math.PI / 3, Math.PI / 2]) {
+      const pf = computeParabolaFocalChord(2.4, angle);
+      expect(pf.x1PlusX2PlusP).toBeCloseTo(pf.chordLength, 8);
+      expect(pf.reciprocalResidual).toBeLessThan(1e-8);
+      expect(pf.twoOverP).toBeCloseTo(2 / 2.4, 8);
+    }
+
+    // Polar fixed point when sliding along directrix
+    const fpEl = computePolarFixedPointForVerticalLine('ellipse', 3.0, 2.0, 1.6, -9 / cEl);
+    expect(fpEl.isDirectrix).toBe(true);
+    expect(fpEl.fixedPoint!.x).toBeCloseTo(-cEl, 6);
+
+    const fpPar = computePolarFixedPointForVerticalLine('parabola', 3.0, 2.0, 2.0, -1.0);
+    expect(fpPar.isDirectrix).toBe(true);
+    expect(fpPar.fixedPoint!.x).toBeCloseTo(1.0, 6);
+
+    // Verify arbitrary pole on x = x0 yields a polar line strictly passing through fixedPoint
+    const x0 = -5.0;
+    const fpCustom = computePolarFixedPointForVerticalLine('ellipse', 3.0, 2.0, 1.6, x0);
+    for (const y0 of [-1.5, 0.4, 2.8]) {
+      const pol = computePolarLine('ellipse', 3.0, 2.0, 1.6, { x: x0, y: y0 });
+      const evalLine =
+        pol.line!.a * fpCustom.fixedPoint!.x + pol.line!.b * fpCustom.fixedPoint!.y + pol.line!.c;
+      expect(Math.abs(evalLine)).toBeLessThan(1e-8);
+    }
+
+    // Phase 5C exact radical labelLatex for a=sqrt(3), b=1 directrix x=-3*sqrt(2)/2 -> focus (-sqrt(2), 0)
+    const fpRoot = computePolarFixedPointForVerticalLine('ellipse', Math.sqrt(3), 1, 1.6, -1.5 * Math.SQRT2);
+    expect(fpRoot.isDirectrix).toBe(true);
+    expect(fpRoot.labelLatex).toContain('-\\sqrt{2}');
+  });
+
+  it('verifies Phase 5C pole-polar cross-chord construction for inside, outside, on-curve, and hyperbola/parabola guards', () => {
+    const a = Math.sqrt(3);
+    const b = 1;
+
+    // 1. Inside pole Q(0.7, 0.4): opposite sides AB∩CD=P, AC∩BD=R must lie strictly on polar line
+    const ccIn = computePolarCrossChordConstruction('ellipse', a, b, 1.6, { x: 0.7, y: 0.4 }, (25 * Math.PI) / 180, (115 * Math.PI) / 180);
+    expect(ccIn.mode).toBe('inside');
+    expect(ccIn.valid).toBe(true);
+    if (ccIn.residual1 !== null && ccIn.residual1 !== undefined) expect(ccIn.residual1).toBeLessThan(1e-6);
+    if (ccIn.residual2 !== null && ccIn.residual2 !== undefined) expect(ccIn.residual2).toBeLessThan(1e-6);
+
+    // 2. Outside pole P0(-3*sqrt(2)/2, 1.2): cross-chords AD∩BC=Q, AC∩BD=R lie on polar line (chord of contact)
+    const ccOut = computePolarCrossChordConstruction('ellipse', a, b, 1.6, { x: -1.5 * Math.SQRT2, y: 1.2 }, (30 * Math.PI) / 180, (120 * Math.PI) / 180);
+    expect(ccOut.mode).toBe('outside');
+    expect(ccOut.valid).toBe(true);
+    if (ccOut.residual1 !== null && ccOut.residual1 !== undefined) expect(ccOut.residual1).toBeLessThan(1e-6);
+    if (ccOut.residual2 !== null && ccOut.residual2 !== undefined) expect(ccOut.residual2).toBeLessThan(1e-6);
+
+    // 3. Pole ON ellipse -> graceful Chinese degeneracy message, zero NaN
+    const ccOn = computePolarCrossChordConstruction('ellipse', a, b, 1.6, { x: a, y: 0 }, 0.4, 1.5);
+    expect(ccOn.mode).toBe('on_curve');
+    expect(ccOn.valid).toBe(false);
+    expect(ccOn.reason).toContain('退化为该点切线');
+
+    // 4. Hyperbola asymptote-parallel / non-intersecting ray safely reports invalid without NaN
+    const ccHyp = computePolarCrossChordConstruction('hyperbola', 2, 1, 1.6, { x: 0.2, y: 0.2 }, Math.atan2(1, 2), Math.atan2(1, 2) + 0.05);
+    expect(ccHyp.valid).toBe(false);
+    expect(ccHyp.reason).toBeTruthy();
+
+    // 5. Parabola inside pole valid chords satisfy polar line residual < 1e-6
+    const ccPar = computePolarCrossChordConstruction('parabola', 2, 1, 2.0, { x: 2.0, y: 0.2 }, 0.7, 2.2);
+    expect(ccPar.valid).toBe(true);
+    if (ccPar.residual1 !== null && ccPar.residual1 !== undefined) expect(ccPar.residual1).toBeLessThan(1e-6);
+    if (ccPar.residual2 !== null && ccPar.residual2 !== undefined) expect(ccPar.residual2).toBeLessThan(1e-6);
   });
 });

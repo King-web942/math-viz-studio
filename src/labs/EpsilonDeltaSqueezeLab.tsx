@@ -4,6 +4,7 @@ import { AutoParamSliders, FormulaInput, useAutoParams } from '../components/For
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { useSceneBridge } from '../context/SceneBridgeContext';
 import { useTheme } from '../context/ThemeContext';
 import { Canvas2D } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, type Viewport2D } from '../engines/canvas2d/coordinate';
@@ -65,6 +66,45 @@ export default function EpsilonDeltaSqueezeLab() {
     centerY: 0,
     scaleX: 210,
     scaleY: 160,
+  });
+
+  useSceneBridge('epsilon-delta-squeeze', {
+    captureState: () => ({
+      tab,
+      xAxisUnit,
+      edPresetId,
+      edExpr,
+      x0,
+      limitA,
+      eps,
+      delta,
+      edVp,
+      sqPresetId,
+      gExpr,
+      fExpr,
+      hExpr,
+      sqX0,
+      sqVp,
+      autoParams: edAutoParams.configs,
+    }),
+    restoreState: (s) => {
+      if (s.tab === 'eps_delta' || s.tab === 'squeeze') setTab(s.tab);
+      if (s.xAxisUnit === 'number' || s.xAxisUnit === 'pi') setXAxisUnit(s.xAxisUnit);
+      if (typeof s.edPresetId === 'string') setEdPresetId(s.edPresetId);
+      if (typeof s.edExpr === 'string') setEdExpr(s.edExpr);
+      if (typeof s.x0 === 'number') setX0(s.x0);
+      if (typeof s.limitA === 'number') setLimitA(s.limitA);
+      if (typeof s.eps === 'number') setEps(s.eps);
+      if (typeof s.delta === 'number') setDelta(s.delta);
+      if (s.edVp && typeof s.edVp === 'object') setEdVp(s.edVp as Viewport2D);
+      if (typeof s.sqPresetId === 'string') setSqPresetId(s.sqPresetId);
+      if (typeof s.gExpr === 'string') setGExpr(s.gExpr);
+      if (typeof s.fExpr === 'string') setFExpr(s.fExpr);
+      if (typeof s.hExpr === 'string') setHExpr(s.hExpr);
+      if (typeof s.sqX0 === 'number') setSqX0(s.sqX0);
+      if (s.sqVp && typeof s.sqVp === 'object') setSqVp(s.sqVp as Viewport2D);
+      if (s.autoParams) edAutoParams.importConfigs(s.autoParams);
+    },
   });
 
   const parsedG = useMemo(() => parseExpression(gExpr, { variables: ['x'] }), [gExpr]);

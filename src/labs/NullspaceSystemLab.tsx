@@ -7,6 +7,7 @@ import { SliderControl } from '../components/SliderControl';
 import { useTheme } from '../context/ThemeContext';
 import { Scene3D, type Scene3DContext } from '../engines/scene3d/Scene3D';
 import { disposeObject3D } from '../engines/scene3d/dispose';
+import { create3DAxisLabelSprite } from '../engines/scene3d/labelSprite';
 import type { Matrix3 } from '../math/linearTransform';
 import {
   HOMOGENEOUS_PRESETS,
@@ -40,31 +41,6 @@ function isCommitCandidate(raw: string): boolean {
 
 function toThree(x: number, y: number, z: number): THREE.Vector3 {
   return new THREE.Vector3(x, z, -y);
-}
-
-function createTextSprite(text: string, color: string): THREE.Sprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, 64, 64);
-    ctx.font = 'bold 32px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = color;
-    ctx.fillText(text, 32, 32);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  const material = new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    depthTest: false,
-  });
-  const sprite = new THREE.Sprite(material);
-  sprite.scale.set(0.28, 0.28, 1);
-  return sprite;
 }
 
 function addSafeArrow(
@@ -106,12 +82,13 @@ function buildCustomAxes(isDark: boolean): THREE.Group {
   addSafeArrow(group, new THREE.Vector3(0, 0, -len), origin, isDark ? 0x94a3b8 : 0x64748b);
   addSafeArrow(group, new THREE.Vector3(0, len, 0), origin, isDark ? 0x94a3b8 : 0x64748b);
 
-  const lx = createTextSprite('X', isDark ? '#fca5a5' : '#dc2626');
-  lx.position.set(len + 0.2, 0, 0);
-  const ly = createTextSprite('Y', isDark ? '#6ee7b7' : '#059669');
-  ly.position.set(0, 0, -(len + 0.2));
-  const lz = createTextSprite('Z', isDark ? '#93c5fd' : '#2563eb');
-  lz.position.set(0, len + 0.2, 0);
+  const halo = isDark ? 'rgba(11,18,32,0.92)' : 'rgba(244,247,251,0.92)';
+  const lx = create3DAxisLabelSprite('X', { color: isDark ? '#fca5a5' : '#dc2626', haloColor: halo });
+  lx.position.set(len + 0.24, 0, 0);
+  const ly = create3DAxisLabelSprite('Y', { color: isDark ? '#6ee7b7' : '#059669', haloColor: halo });
+  ly.position.set(0, 0, -(len + 0.24));
+  const lz = create3DAxisLabelSprite('Z', { color: isDark ? '#93c5fd' : '#2563eb', haloColor: halo });
+  lz.position.set(0, len + 0.24, 0);
   group.add(lx, ly, lz);
 
   return group;
@@ -248,13 +225,18 @@ function buildNullspaceGroup(
   }
 
   // Basis vectors η_j
+  const vecHalo = isDark ? 'rgba(11,18,32,0.92)' : 'rgba(244,247,251,0.92)';
   solution.basis.forEach((b, idx) => {
     const vecThree = toThree(b[0], b[1], b[2]);
     const color = basisColors[idx % basisColors.length];
     addSafeArrow(group, vecThree, origin, color, 0.05);
     if (vecThree.length() > 1e-4) {
-      const lbl = createTextSprite(`η${idx + 1}`, isDark ? '#f8fafc' : '#0f172a');
-      lbl.position.copy(vecThree.clone().addScaledVector(vecThree.clone().normalize(), 0.22));
+      const lbl = create3DAxisLabelSprite(`η${idx + 1}`, {
+        color: isDark ? '#f8fafc' : '#0f172a',
+        haloColor: vecHalo,
+        worldHeight: 0.30,
+      });
+      lbl.position.copy(vecThree.clone().addScaledVector(vecThree.clone().normalize(), 0.24));
       group.add(lbl);
     }
   });
@@ -292,8 +274,12 @@ function buildNullspaceGroup(
   const xColor = isDark ? 0xfbbf24 : 0xd97706;
   addSafeArrow(group, xThree, origin, xColor, 0.085);
   if (xThree.length() > 1e-4) {
-    const lx = createTextSprite('x', isDark ? '#fde68a' : '#b45309');
-    lx.position.copy(xThree.clone().addScaledVector(xThree.clone().normalize(), 0.24));
+    const lx = create3DAxisLabelSprite('x', {
+      color: isDark ? '#fde68a' : '#b45309',
+      haloColor: vecHalo,
+      worldHeight: 0.32,
+    });
+    lx.position.copy(xThree.clone().addScaledVector(xThree.clone().normalize(), 0.26));
     group.add(lx);
   }
 
@@ -398,7 +384,8 @@ export default function NullspaceSystemLab() {
         <Scene3D
           isDark={isDark}
           showAxes={false}
-          initialCameraPosition={[4.6, 3.2, 4.8]}
+          initialCameraPosition={[5.6, 3.7, 6.0]}
+          initialTarget={[0, 0.35, 0]}
           onMountScene={handleMountScene}
         />
       }

@@ -1,12 +1,16 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
+import { GeometryToolbar } from '../components/GeometryToolbar';
 import { AutoParamSliders, FormulaInput, useAutoParams } from '../components/FormulaInput';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
+import { useSceneBridge } from '../context/SceneBridgeContext';
 import { useTheme } from '../context/ThemeContext';
 import { Canvas2D, type Canvas2DPointerContext } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, worldToScreen, type Viewport2D } from '../engines/canvas2d/coordinate';
 import type { DrawHelpers } from '../engines/canvas2d/draw';
+import type { ConstraintSpec, SnapAnchor } from '../engines/canvas2d/geometry2d';
+import { useGeometry2DTools } from '../hooks/useGeometry2DTools';
 import { formatRadianBoundLatex } from '../math/angleFormat';
 import { parseExpression } from '../math/expression';
 import {
@@ -40,7 +44,7 @@ const INITIAL_SLOTS: CurveSlot[] = [
     expr1: 'a*sin(x)',
     expr2: 'sin(t)',
     tMin: 0,
-    tMax: 6.28,
+    tMax: Math.PI * 2,
   },
   {
     id: 2,
@@ -50,7 +54,7 @@ const INITIAL_SLOTS: CurveSlot[] = [
     expr1: '0.25*x^2 - 1',
     expr2: 'cos(t)',
     tMin: 0,
-    tMax: 6.28,
+    tMax: Math.PI * 2,
   },
   {
     id: 3,
@@ -60,7 +64,7 @@ const INITIAL_SLOTS: CurveSlot[] = [
     expr1: '1.5 + cos(2*theta)',
     expr2: 'sin(2*t)',
     tMin: 0,
-    tMax: 6.28,
+    tMax: Math.PI * 2,
   },
 ];
 
@@ -146,7 +150,7 @@ export default function MultiPlotBoardLab() {
         expr1: '2*cos(t)',
         expr2: '1.5*sin(2*t)',
         tMin: 0,
-        tMax: Number((Math.PI * 2).toFixed(2)),
+        tMax: Math.PI * 2,
       },
     ]);
     setSelectedId(nextId);
@@ -216,9 +220,113 @@ export default function MultiPlotBoardLab() {
     return out;
   }, [anyFeatureEnabled, showZeros, showExtrema, showIntersections, compiledSlots, paramVals, viewport.centerX, viewport.scaleX]);
 
+  // Register visible curves & detected features for GeoGebra-style smart magnetic snapping
+  const activeCurves: ConstraintSpec[] = useMemo(() => {
+    const xMin = viewport.centerX - 640 / viewport.scaleX;
+    const xMax = viewport.centerX + 640 / viewport.scaleX;
+    const list: ConstraintSpec[] = [];
+    compiledSlots.forEach((cs, idx) => {
+      if (!cs.slot.visible || !cs.p1.ok) return;
+      const id = `slot-${cs.slot.id}`;
+      const label = `#${idx + 1}`;
+      if (cs.slot.mode === 'explicit') {
+        const expr1 = cs.p1.expr;
+        list.push({
+          kind: 'function_explicit',
+          id,
+          label,
+          evalY: (x) => expr1.evaluate({ ...paramVals, x }),
+          xMin,
+          xMax,
+        });
+      } else if (cs.slot.mode === 'parametric' && cs.p2 && cs.p2.ok) {
+        const expr1 = cs.p1.expr;
+        const expr2 = cs.p2.expr;
+        list.push({
+          kind: 'parametric_custom',
+          id,
+          label,
+          evalPt: (t) => ({
+            x: expr1.evaluate({ ...paramVals, t }),
+            y: expr2.evaluate({ ...paramVals, t }),
+          }),
+          tMin: cs.slot.tMin,
+          tMax: cs.slot.tMax,
+        });
+      } else if (cs.slot.mode === 'polar') {
+        const expr1 = cs.p1.expr;
+        list.push({
+          kind: 'polar_custom',
+          id,
+          label,
+          evalR: (theta) => expr1.evaluate({ ...paramVals, theta }),
+          tMin: cs.slot.tMin,
+          tMax: cs.slot.tMax,
+        });
+      }
+    });
+    return list;
+  }, [compiledSlots, paramVals, viewport.centerX, viewport.scaleX]);
+
+  const snapAnchors: SnapAnchor[] = useMemo(() => {
+    const out: SnapAnchor[] = [{ id: 'origin', label: 'O', pt: { x: 0, y: 0 } }];
+    // Add y-intercepts (0, f(0)) for visible explicit curves
+    compiledSlots.forEach((cs, idx) => {
+      if (!cs.slot.visible || cs.slot.mode !== 'explicit' || !cs.p1.ok) return;
+      const y0 = cs.p1.expr.evaluate({ ...paramVals, x: 0 });
+      if (Number.isFinite(y0) && Math.abs(y0) < 1e4) {
+        out.push({
+          id: `yint-${cs.slot.id}`,
+          label: `y截距#${idx + 1}`,
+          pt: { x: 0, y: y0 },
+        });
+      }
+    });
+    detectedFeatures.forEach((fp, i) => {
+      const kindLbl =
+        fp.kind === 'intersection' ? '交点' : fp.kind === 'zero' ? '零点' : '极值';
+      out.push({
+        id: `feat-${fp.kind}-${i}`,
+        label: kindLbl,
+        pt: { x: fp.x, y: fp.y },
+      });
+    });
+    return out;
+  }, [compiledSlots, paramVals, detectedFeatures]);
+
+  const geoTools = useGeometry2DTools({
+    anchors: snapAnchors,
+    curves: activeCurves,
+    reservedLabels: ['O'],
+  });
+
+  useSceneBridge('multi-plot-board', {
+    captureState: () => ({
+      slots,
+      selectedId,
+      showZeros,
+      showExtrema,
+      showIntersections,
+      viewport,
+      autoParams: autoParams.configs,
+      geometry2d: geoTools.exportState(),
+    }),
+    restoreState: (s) => {
+      if (Array.isArray(s.slots) && s.slots.length > 0) setSlots(s.slots as CurveSlot[]);
+      if (typeof s.selectedId === 'number') setSelectedId(s.selectedId);
+      if (typeof s.showZeros === 'boolean') setShowZeros(s.showZeros);
+      if (typeof s.showExtrema === 'boolean') setShowExtrema(s.showExtrema);
+      if (typeof s.showIntersections === 'boolean') setShowIntersections(s.showIntersections);
+      if (s.viewport && typeof s.viewport === 'object') setViewport(s.viewport as Viewport2D);
+      if (s.autoParams) autoParams.importConfigs(s.autoParams);
+      if (s.geometry2d) geoTools.importState(s.geometry2d);
+    },
+  });
+
   const handlePointerHover = useCallback(
     (info: Canvas2DPointerContext | null) => {
-      if (!info || !anyFeatureEnabled || detectedFeatures.length === 0) {
+      geoTools.handlePointerHover(info);
+      if (!info || geoTools.tool !== 'select' || !anyFeatureEnabled || detectedFeatures.length === 0) {
         setHoveredFeature((prev) => (prev === null ? prev : null));
         return;
       }
@@ -243,12 +351,12 @@ export default function MultiPlotBoardLab() {
         return { fp: best.fp, x: best.x, y: best.y };
       });
     },
-    [anyFeatureEnabled, detectedFeatures],
+    [anyFeatureEnabled, detectedFeatures, geoTools],
   );
 
   const onDraw = useCallback(
     (
-      _ctx: CanvasRenderingContext2D,
+      ctx: CanvasRenderingContext2D,
       vp: Viewport2D,
       helpers: DrawHelpers,
       width: number,
@@ -329,8 +437,10 @@ export default function MultiPlotBoardLab() {
         theme.tickText,
         { font: '600 11px system-ui, sans-serif', bg: false },
       );
+
+      geoTools.drawOverlay(ctx, vp, helpers, width, height);
     },
-    [compiledSlots, paramVals, detectedFeatures, hoveredFeature],
+    [compiledSlots, paramVals, detectedFeatures, hoveredFeature, geoTools],
   );
 
   const activeVars =
@@ -343,54 +453,61 @@ export default function MultiPlotBoardLab() {
   return (
     <LabLayout
       canvas={
-        <div className="relative h-full w-full">
-          <Canvas2D
-            initialViewport={DEFAULT_VP}
-            viewport={viewport}
-            onViewportChange={setViewport}
-            onReset={() => setViewport(DEFAULT_VP)}
-            isDark={isDark}
-            showPiToggle
-            onDraw={onDraw}
-            onPointerHover={handlePointerHover}
-            testId="multi-plot-canvas"
-          />
-          {hoveredFeature && (
-            <div
-              className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 px-2.5 py-1.5 text-[11px] shadow-md backdrop-blur"
-              style={{
-                left: Math.max(76, hoveredFeature.x),
-                top: Math.max(44, hoveredFeature.y - 12),
-              }}
-            >
-              <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-                {(hoveredFeature.fp.colors ?? []).map((c, idx) => (
-                  <span
-                    key={idx}
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: c }}
-                  />
-                ))}
-                <span>
-                  {hoveredFeature.fp.kind === 'intersection'
-                    ? '交点'
-                    : hoveredFeature.fp.kind === 'zero'
-                      ? '零点'
-                      : hoveredFeature.fp.kind === 'max'
-                        ? '极大值'
-                        : '极小值'}
-                </span>
-                {hoveredFeature.fp.curveIds && (
-                  <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                    {hoveredFeature.fp.curveIds.map((id) => `#${id}`).join('∩')}
+        <div className="flex h-full w-full flex-col">
+          <div className="relative min-h-[340px] flex-1">
+            <Canvas2D
+              initialViewport={DEFAULT_VP}
+              viewport={viewport}
+              onViewportChange={setViewport}
+              onReset={() => setViewport(DEFAULT_VP)}
+              isDark={isDark}
+              showPiToggle
+              onDraw={onDraw}
+              onCustomPointerDown={geoTools.handlePointerDown}
+              onCustomPointerMove={geoTools.handlePointerMove}
+              onCustomPointerUp={geoTools.handlePointerUp}
+              onPointerHover={handlePointerHover}
+              canvasCursor={geoTools.tool !== 'select' ? 'crosshair' : undefined}
+              testId="multi-plot-canvas"
+            />
+            {hoveredFeature && (
+              <div
+                className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 px-2.5 py-1.5 text-[11px] shadow-md backdrop-blur"
+                style={{
+                  left: Math.max(76, hoveredFeature.x),
+                  top: Math.max(44, hoveredFeature.y - 12),
+                }}
+              >
+                <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                  {(hoveredFeature.fp.colors ?? []).map((c, idx) => (
+                    <span
+                      key={idx}
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                  <span>
+                    {hoveredFeature.fp.kind === 'intersection'
+                      ? '交点'
+                      : hoveredFeature.fp.kind === 'zero'
+                        ? '零点'
+                        : hoveredFeature.fp.kind === 'max'
+                          ? '极大值'
+                          : '极小值'}
                   </span>
-                )}
+                  {hoveredFeature.fp.curveIds && (
+                    <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                      {hoveredFeature.fp.curveIds.map((id) => `#${id}`).join('∩')}
+                    </span>
+                  )}
+                </div>
+                <div className="font-mono text-[10px] text-[var(--text-secondary)] tabular-nums">
+                  ({hoveredFeature.fp.x.toFixed(3)}, {hoveredFeature.fp.y.toFixed(3)})
+                </div>
               </div>
-              <div className="font-mono text-[10px] text-[var(--text-secondary)] tabular-nums">
-                ({hoveredFeature.fp.x.toFixed(3)}, {hoveredFeature.fp.y.toFixed(3)})
-              </div>
-            </div>
-          )}
+            )}
+          </div>
+          <GeometryToolbar controller={geoTools} allowCurveTools />
         </div>
       }
       controls={

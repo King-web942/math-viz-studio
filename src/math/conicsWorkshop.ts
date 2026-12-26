@@ -6,8 +6,19 @@
  *   - Parabola:  y² = 2px            (p > 0)
  * Keeps existing src/math/conics.ts completely untouched.
  */
+import { formatExactCoordLatex, formatLinearEquationLatex } from './exactSymbolic';
 import type { Pt } from './planeGeometry';
-import { dist, interiorAngle, midpoint, normalizeVec, vecDot, vecSub } from './planeGeometry';
+import {
+  dist,
+  interiorAngle,
+  lineIntersection,
+  lineThroughPoints,
+  midpoint,
+  normalizeVec,
+  pointToLineDist,
+  vecDot,
+  vecSub,
+} from './planeGeometry';
 
 export type WorkshopConicKind = 'ellipse' | 'hyperbola' | 'parabola';
 
@@ -68,9 +79,11 @@ export interface FocalTriangleResult {
   F2: Pt;
   pf1: number;
   pf2: number;
+  perimeter: number; // |PF1| + |PF2| + 2c
   combined: number; // |PF1| + |PF2| for ellipse, ||PF1| - |PF2|| for hyperbola
   target2a: number;
   thetaRad: number; // ∠F1PF2
+  maxAngleRad: number | null; // ellipse only (at minor-axis vertex)
   areaByCross: number;
   areaByFormula: number; // b² tan(θ/2) for ellipse, b² cot(θ/2) for hyperbola
   formulaResidual: number;
@@ -100,7 +113,9 @@ export function computeFocalTriangle(
 
   const pf1 = dist(P, F1);
   const pf2 = dist(P, F2);
+  const perimeter = pf1 + pf2 + 2 * c;
   const combined = kind === 'ellipse' ? pf1 + pf2 : Math.abs(pf1 - pf2);
+  const maxAngleRad = kind === 'ellipse' ? 2 * Math.atan2(c, Math.max(EPS, b)) : null;
   const thetaRad = interiorAngle(P, F1, F2);
   const v1 = vecSub(F1, P);
   const v2 = vecSub(F2, P);
@@ -125,9 +140,11 @@ export function computeFocalTriangle(
     F2,
     pf1,
     pf2,
+    perimeter,
     combined,
     target2a: 2 * a,
     thetaRad,
+    maxAngleRad,
     areaByCross,
     areaByFormula,
     formulaResidual: Math.abs(areaByCross - areaByFormula),
@@ -313,6 +330,10 @@ export interface ParabolaFocalChordResult {
   bf: number;
   distDirectrixA: number;
   distDirectrixB: number;
+  x1PlusX2PlusP: number;
+  reciprocalSum: number; // 1/|AF| + 1/|BF|
+  twoOverP: number; // 2/p
+  reciprocalResidual: number;
   chordLength: number;
   theoryLength: number;
   circleCenter: Pt;
@@ -348,6 +369,10 @@ export function computeParabolaFocalChord(p: number, rawAngleRad: number): Parab
   const footB: Pt = { x: directrixX, y: B.y };
   const af = dist(A, focus);
   const bf = dist(B, focus);
+  const x1PlusX2PlusP = A.x + B.x + safeP;
+  const reciprocalSum = 1 / Math.max(EPS, af) + 1 / Math.max(EPS, bf);
+  const twoOverP = 2 / safeP;
+  const reciprocalResidual = Math.abs(reciprocalSum - twoOverP);
   const chordLength = dist(A, B);
   const theoryLength = (2 * safeP) / sin2;
   const circleCenter = midpoint(A, B);
@@ -366,6 +391,10 @@ export function computeParabolaFocalChord(p: number, rawAngleRad: number): Parab
     bf,
     distDirectrixA: Math.abs(A.x - directrixX),
     distDirectrixB: Math.abs(B.x - directrixX),
+    x1PlusX2PlusP,
+    reciprocalSum,
+    twoOverP,
+    reciprocalResidual,
     chordLength,
     theoryLength,
     circleCenter,
@@ -501,7 +530,7 @@ export function computePolarLine(
       position,
       line,
       tangentPoints,
-      equationLatex: `\\frac{${x0.toFixed(2)}x}{${a2.toFixed(2)}} + \\frac{${y0.toFixed(2)}y}{${b2.toFixed(2)}} = 1`,
+      equationLatex: formatLinearEquationLatex(x0 / a2, y0 / b2, 1),
     };
   }
 
@@ -534,7 +563,7 @@ export function computePolarLine(
       position,
       line,
       tangentPoints: position === 'on' ? [pole] : position === 'outside' ? tangentPts : [],
-      equationLatex: `\\frac{${x0.toFixed(2)}x}{${a2.toFixed(2)}} - \\frac{${y0.toFixed(2)}y}{${b2.toFixed(2)}} = 1`,
+      equationLatex: formatLinearEquationLatex(x0 / a2, -y0 / b2, 1),
     };
   }
 
@@ -553,7 +582,7 @@ export function computePolarLine(
     position,
     line,
     tangentPoints,
-    equationLatex: `${y0.toFixed(2)}y = ${p.toFixed(2)}(x + ${x0.toFixed(2)})`,
+    equationLatex: formatLinearEquationLatex(-p, y0, p * x0),
   };
 }
 
@@ -718,5 +747,318 @@ export function computeMongeCircle(
     intersection,
     tangent1: { a: m1, b: -1, c: p / (2 * m1), touch: touch1 },
     tangent2: { a: m2, b: -1, c: p / (2 * m2), touch: touch2 },
+  };
+}
+
+// ============================================================================
+// Phase 5B: Third Definition (k_PA · k_PB = e² - 1) & Polar Fixed Point
+// ============================================================================
+
+export interface ThirdDefinitionResult {
+  A: Pt;
+  B: Pt;
+  P: Pt;
+  kPA: number | null;
+  kPB: number | null;
+  product: number | null;
+  eSquaredMinusOne: number;
+  residual: number | null;
+}
+
+export function computeThirdDefinition(
+  kind: 'ellipse' | 'hyperbola',
+  a: number,
+  b: number,
+  paramA: number,
+  paramP: number,
+): ThirdDefinitionResult {
+  let A: Pt;
+  let P: Pt;
+  let eSquaredMinusOne: number;
+
+  if (kind === 'ellipse') {
+    A = { x: a * Math.cos(paramA), y: b * Math.sin(paramA) };
+    P = { x: a * Math.cos(paramP), y: b * Math.sin(paramP) };
+    eSquaredMinusOne = -(b * b) / (a * a);
+  } else {
+    const uA = Math.max(-1.2, Math.min(1.2, Math.sin(paramA) * 1.1));
+    const uP = Math.max(-1.4, Math.min(1.4, Math.sin(paramP) * 1.25));
+    A = { x: a * Math.cosh(uA), y: b * Math.sinh(uA) };
+    P = { x: Math.cos(paramP) >= 0 ? a * Math.cosh(uP) : -a * Math.cosh(uP), y: b * Math.sinh(uP) };
+    eSquaredMinusOne = (b * b) / (a * a);
+  }
+  const B: Pt = { x: -A.x, y: -A.y };
+
+  const dx1 = P.x - A.x;
+  const dx2 = P.x - B.x;
+  const kPA = Math.abs(dx1) < 1e-6 ? null : (P.y - A.y) / dx1;
+  const kPB = Math.abs(dx2) < 1e-6 ? null : (P.y - B.y) / dx2;
+  const product = kPA !== null && kPB !== null ? kPA * kPB : null;
+
+  return {
+    A,
+    B,
+    P,
+    kPA,
+    kPB,
+    product,
+    eSquaredMinusOne,
+    residual: product !== null ? Math.abs(product - eSquaredMinusOne) : null,
+  };
+}
+
+/**
+ * Computes the fixed point passed by EVERY polar line (chord of contact)
+ * as the pole slides along the vertical line x = x0.
+ * - Ellipse:   x = x0  => fixed point (a² / x0, 0)  (directrix -a²/c => F1(-c, 0)!)
+ * - Hyperbola: x = x0  => fixed point (a² / x0, 0)  (directrix a²/c  => F2(c, 0)!)
+ * - Parabola:  x = x0  => fixed point (-x0, 0)      (directrix -p/2  => F(p/2, 0)!)
+ */
+export function computePolarFixedPointForVerticalLine(
+  kind: WorkshopConicKind,
+  a: number,
+  b: number,
+  p: number,
+  x0: number,
+): { fixedPoint: Pt | null; isDirectrix: boolean; label: string; labelLatex: string } {
+  const c = kind === 'ellipse'
+    ? Math.sqrt(Math.max(0, a * a - b * b))
+    : Math.sqrt(a * a + b * b);
+
+  if (kind === 'parabola') {
+    const isDirectrix = Math.abs(x0 + p * 0.5) < 0.05;
+    const coordTex = formatExactCoordLatex(-x0, 0);
+    return {
+      fixedPoint: { x: -x0, y: 0 },
+      isDirectrix,
+      label: isDirectrix ? `焦点 F(${(-x0).toFixed(2)}, 0)` : `定点 (${(-x0).toFixed(2)}, 0)`,
+      labelLatex: isDirectrix ? `\\text{焦点 } F${coordTex}` : `\\text{定点 } ${coordTex}`,
+    };
+  }
+  if (Math.abs(x0) < 0.05) {
+    return {
+      fixedPoint: null,
+      isDirectrix: false,
+      label: '直线过中心，无有限定点',
+      labelLatex: '\\text{直线过中心，无有限定点}',
+    };
+  }
+  const fx = (a * a) / x0;
+  const isDirectrix = Math.abs(Math.abs(fx) - c) < 0.08;
+  const coordTex = formatExactCoordLatex(fx, 0);
+  const sub = fx < 0 ? '1' : '2';
+  return {
+    fixedPoint: { x: fx, y: 0 },
+    isDirectrix,
+    label: isDirectrix
+      ? `焦点 ${fx < 0 ? 'F₁' : 'F₂'}(${fx.toFixed(2)}, 0)`
+      : `定点 (${fx.toFixed(2)}, 0)`,
+    labelLatex: isDirectrix ? `\\text{焦点 } F_${sub}${coordTex}` : `\\text{定点 } ${coordTex}`,
+  };
+}
+
+// ============================================================================
+// Phase 5C: Pole-Polar Cross-Chord Geometric Construction (交错弦法找极线)
+// ============================================================================
+
+export type PolarCrossChordResult = {
+  mode: 'inside' | 'outside' | 'on_curve' | 'degenerate';
+  valid: boolean;
+  reason?: string;
+  parallelNote?: string;
+  polarLine: { a: number; b: number; c: number } | null;
+  A?: Pt;
+  B?: Pt;
+  C?: Pt;
+  D?: Pt;
+  /** Inside: P = AB ∩ CD, R = AC ∩ BD. Outside: Q = AD ∩ BC, R = AC ∩ BD. */
+  P?: Pt | null;
+  Q?: Pt | null;
+  R?: Pt | null;
+  residual1?: number | null;
+  residual2?: number | null;
+};
+
+function intersectLineDirWithConic(
+  kind: WorkshopConicKind,
+  a: number,
+  b: number,
+  p: number,
+  origin: Pt,
+  angleRad: number,
+): Pt[] {
+  const s = Math.sin(angleRad);
+  const c = Math.cos(angleRad);
+  const line = { a: s, b: -c, c: -(s * origin.x - c * origin.y) };
+  return intersectImplicitLineWithStandardConic(kind, a, b, p, line);
+}
+
+/**
+ * Geometric construction of the polar line via intersecting chords / complete quadrangle:
+ * - Inside pole Q: pass 2 chords AD, BC through Q -> opposite sides AB ∩ CD = P and AC ∩ BD = R lie on polar.
+ * - Outside pole P0: pass 2 secants P0-A-B, P0-C-D -> cross-chords AD ∩ BC = Q and AC ∩ BD = R lie on polar (T1T2).
+ * Safely guards parallel lines, asymptote-parallel rays, and on-curve degeneracy.
+ */
+export function computePolarCrossChordConstruction(
+  kind: WorkshopConicKind,
+  a: number,
+  b: number,
+  p: number,
+  pole: Pt,
+  angle1Rad: number,
+  angle2Rad: number,
+): PolarCrossChordResult {
+  const polar = computePolarLine(kind, a, b, p, pole);
+  if (polar.position === 'center_degenerate' || !polar.line) {
+    return {
+      mode: 'degenerate',
+      valid: false,
+      reason: '极点位于中心，极线在无穷远处，无法作有限交错弦。',
+      polarLine: null,
+    };
+  }
+  if (polar.position === 'on') {
+    return {
+      mode: 'on_curve',
+      valid: false,
+      reason: '极点在曲线上，极线退化为该点切线。',
+      polarLine: polar.line,
+    };
+  }
+
+  if (polar.position === 'inside') {
+    if (Math.abs(Math.sin(angle2Rad - angle1Rad)) < 0.15) {
+      return {
+        mode: 'inside',
+        valid: false,
+        reason: '两条弦夹角过小，请调大两弦角差值。',
+        polarLine: polar.line,
+      };
+    }
+    const pts1 = intersectLineDirWithConic(kind, a, b, p, pole, angle1Rad);
+    const pts2 = intersectLineDirWithConic(kind, a, b, p, pole, angle2Rad);
+    if (pts1.length !== 2 || dist(pts1[0], pts1[1]) < 1e-4 || pts2.length !== 2 || dist(pts2[0], pts2[1]) < 1e-4) {
+      return {
+        mode: 'inside',
+        valid: false,
+        reason: '当前弦方向未与曲线产生两个有效交点（请微调弦角避开渐近方向）。',
+        polarLine: polar.line,
+      };
+    }
+    const [A, D] = pts1;
+    const [B, C] = pts2;
+    const lAB = lineThroughPoints(A, B);
+    const lCD = lineThroughPoints(C, D);
+    const lAC = lineThroughPoints(A, C);
+    const lBD = lineThroughPoints(B, D);
+    const P = lAB && lCD ? lineIntersection(lAB, lCD) : null;
+    const R = lAC && lBD ? lineIntersection(lAC, lBD) : null;
+    if (!P && !R) {
+      return {
+        mode: 'inside',
+        valid: false,
+        reason: '两组对边均接近平行，请微调弦角。',
+        polarLine: polar.line,
+      };
+    }
+    const residual1 = P ? pointToLineDist(P, polar.line) : null;
+    const residual2 = R ? pointToLineDist(R, polar.line) : null;
+    const parallelNote = !P
+      ? '提示：AB 与 CD 近似平行（交点 P 在无穷远），可观察交点 R 仍在极线上。'
+      : !R
+        ? '提示：AC 与 BD 近似平行（交点 R 在无穷远），可观察交点 P 仍在极线上。'
+        : undefined;
+    return {
+      mode: 'inside',
+      valid: true,
+      parallelNote,
+      polarLine: polar.line,
+      A,
+      B,
+      C,
+      D,
+      P,
+      R,
+      residual1,
+      residual2,
+    };
+  }
+
+  // Outside pole P0: map angle1/angle2 into valid secant cone when two tangents exist (ellipse/parabola/hyperbola)
+  let theta1 = angle1Rad;
+  let theta2 = angle2Rad;
+  if (polar.tangentPoints.length === 2) {
+    const [T1, T2] = polar.tangentPoints;
+    const a1 = Math.atan2(T1.y - pole.y, T1.x - pole.x);
+    const a2 = Math.atan2(T2.y - pole.y, T2.x - pole.x);
+    let diff = a2 - a1;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    let coneStart = a1;
+    let coneSpan = diff;
+    const midHits = intersectLineDirWithConic(kind, a, b, p, pole, coneStart + coneSpan * 0.5);
+    if (midHits.length !== 2) {
+      coneSpan = diff > 0 ? diff - Math.PI * 2 : diff + Math.PI * 2;
+    }
+    const normFrac = (rad: number) => {
+      const m = ((rad % Math.PI) + Math.PI) % Math.PI;
+      return 0.14 + 0.72 * (m / Math.PI);
+    };
+    const f1 = normFrac(angle1Rad);
+    let f2 = normFrac(angle2Rad);
+    if (Math.abs(f1 - f2) < 0.08) {
+      f2 = f1 > 0.5 ? f1 - 0.18 : f1 + 0.18;
+    }
+    theta1 = coneStart + coneSpan * f1;
+    theta2 = coneStart + coneSpan * f2;
+  }
+
+  const sec1 = intersectLineDirWithConic(kind, a, b, p, pole, theta1);
+  const sec2 = intersectLineDirWithConic(kind, a, b, p, pole, theta2);
+  if (sec1.length !== 2 || dist(sec1[0], sec1[1]) < 1e-4 || sec2.length !== 2 || dist(sec2[0], sec2[1]) < 1e-4) {
+    return {
+      mode: 'outside',
+      valid: false,
+      reason: '当前割线方向未与曲线产生两个有效交点（请微调弦角避开渐近或切线方向）。',
+      polarLine: polar.line,
+    };
+  }
+  const [A, B] = [...sec1].sort((p1, p2) => dist(pole, p1) - dist(pole, p2));
+  const [C, D] = [...sec2].sort((p1, p2) => dist(pole, p1) - dist(pole, p2));
+  const lAD = lineThroughPoints(A, D);
+  const lBC = lineThroughPoints(B, C);
+  const lAC = lineThroughPoints(A, C);
+  const lBD = lineThroughPoints(B, D);
+  const Q = lAD && lBC ? lineIntersection(lAD, lBC) : null;
+  const R = lAC && lBD ? lineIntersection(lAC, lBD) : null;
+  if (!Q && !R) {
+    return {
+      mode: 'outside',
+      valid: false,
+      reason: '交错弦均接近平行，请微调割线角度。',
+      polarLine: polar.line,
+    };
+  }
+  const residual1 = Q ? pointToLineDist(Q, polar.line) : null;
+  const residual2 = R ? pointToLineDist(R, polar.line) : null;
+  const parallelNote = !Q
+    ? '提示：AD 与 BC 近似平行，交点 R 仍在极线（切点弦）上。'
+    : !R
+      ? '提示：AC 与 BD 近似平行，交点 Q 仍在极线（切点弦）上。'
+      : undefined;
+
+  return {
+    mode: 'outside',
+    valid: true,
+    parallelNote,
+    polarLine: polar.line,
+    A,
+    B,
+    C,
+    D,
+    Q,
+    R,
+    residual1,
+    residual2,
   };
 }

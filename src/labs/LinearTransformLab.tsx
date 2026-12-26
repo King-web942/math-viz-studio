@@ -8,8 +8,11 @@ import { useTheme } from '../context/ThemeContext';
 import { Canvas2D } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, type Viewport2D } from '../engines/canvas2d/coordinate';
 import type { DrawHelpers } from '../engines/canvas2d/draw';
+import { drawWorldAngleArc } from '../engines/canvas2d/geometryDraw';
+import { formatDegBadgeLabel } from '../math/angleFormat';
 import { Scene3D, type Scene3DContext } from '../engines/scene3d/Scene3D';
 import { disposeObject3D } from '../engines/scene3d/dispose';
+import { create3DAxisLabelSprite } from '../engines/scene3d/labelSprite';
 import {
   IDENTITY_2,
   IDENTITY_3,
@@ -70,31 +73,6 @@ function toThree(x: number, y: number, z: number): THREE.Vector3 {
   return new THREE.Vector3(x, z, -y);
 }
 
-function createTextSprite(text: string, color: string): THREE.Sprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, 64, 64);
-    ctx.font = 'bold 34px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = color;
-    ctx.fillText(text, 32, 32);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  const material = new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    depthTest: false,
-  });
-  const sprite = new THREE.Sprite(material);
-  sprite.scale.set(0.26, 0.26, 1);
-  return sprite;
-}
-
 function addSafeArrow(
   group: THREE.Group,
   dirThree: THREE.Vector3,
@@ -136,12 +114,13 @@ function build3DStaticReferences(isDark: boolean): THREE.Group {
   addSafeArrow(group, new THREE.Vector3(0, 0, -1), origin, len, isDark ? 0x94a3b8 : 0x64748b);
   addSafeArrow(group, new THREE.Vector3(0, 1, 0), origin, len, isDark ? 0x94a3b8 : 0x64748b);
 
-  const lx = createTextSprite('X', isDark ? '#fca5a5' : '#dc2626');
-  lx.position.set(len + 0.2, 0, 0);
-  const ly = createTextSprite('Y', isDark ? '#6ee7b7' : '#059669');
-  ly.position.set(0, 0, -(len + 0.2));
-  const lz = createTextSprite('Z', isDark ? '#93c5fd' : '#2563eb');
-  lz.position.set(0, len + 0.2, 0);
+  const halo = isDark ? 'rgba(11,18,32,0.92)' : 'rgba(244,247,251,0.92)';
+  const lx = create3DAxisLabelSprite('X', { color: isDark ? '#fca5a5' : '#dc2626', haloColor: halo });
+  lx.position.set(len + 0.24, 0, 0);
+  const ly = create3DAxisLabelSprite('Y', { color: isDark ? '#6ee7b7' : '#059669', haloColor: halo });
+  ly.position.set(0, 0, -(len + 0.24));
+  const lz = create3DAxisLabelSprite('Z', { color: isDark ? '#93c5fd' : '#2563eb', haloColor: halo });
+  lz.position.set(0, len + 0.24, 0);
   group.add(lx, ly, lz);
 
   // Faint static reference unit cube [0,1]^3 wireframe
@@ -283,19 +262,20 @@ function build3DDynamicGroup(
   addSafeArrow(group, v2, origin, v2.length(), 0x10b981);
   addSafeArrow(group, v3, origin, v3.length(), 0x3b82f6);
 
+  const vecHalo = isDark ? 'rgba(11,18,32,0.92)' : 'rgba(244,247,251,0.92)';
   if (v1.length() > 1e-4) {
-    const l1 = createTextSprite("i'", isDark ? '#fda4af' : '#e11d48');
-    l1.position.copy(v1.clone().addScaledVector(v1.clone().normalize(), 0.2));
+    const l1 = create3DAxisLabelSprite("i'", { color: isDark ? '#fda4af' : '#e11d48', haloColor: vecHalo, worldHeight: 0.30 });
+    l1.position.copy(v1.clone().addScaledVector(v1.clone().normalize(), 0.22));
     group.add(l1);
   }
   if (v2.length() > 1e-4) {
-    const l2 = createTextSprite("j'", isDark ? '#6ee7b7' : '#059669');
-    l2.position.copy(v2.clone().addScaledVector(v2.clone().normalize(), 0.2));
+    const l2 = create3DAxisLabelSprite("j'", { color: isDark ? '#6ee7b7' : '#059669', haloColor: vecHalo, worldHeight: 0.30 });
+    l2.position.copy(v2.clone().addScaledVector(v2.clone().normalize(), 0.22));
     group.add(l2);
   }
   if (v3.length() > 1e-4) {
-    const l3 = createTextSprite("k'", isDark ? '#93c5fd' : '#2563eb');
-    l3.position.copy(v3.clone().addScaledVector(v3.clone().normalize(), 0.2));
+    const l3 = create3DAxisLabelSprite("k'", { color: isDark ? '#93c5fd' : '#2563eb', haloColor: vecHalo, worldHeight: 0.30 });
+    l3.position.copy(v3.clone().addScaledVector(v3.clone().normalize(), 0.22));
     group.add(l3);
   }
 
@@ -557,6 +537,17 @@ export default function LinearTransformLab() {
       // Transformed basis vectors i' and j' (with zero-vector guards)
       const normI = Math.hypot(p1.x, p1.y);
       if (normI > 1e-4) {
+        // Show rotation angle arc θ when matrix approximates a rotation / similarity rotation
+        const isRotLike = Math.abs(mt2[0][0] - mt2[1][1]) < 0.05 && Math.abs(mt2[0][1] + mt2[1][0]) < 0.05;
+        const rotAng = Math.atan2(p1.y, p1.x);
+        if (isRotLike && Math.abs(rotAng) > (2 * Math.PI) / 180) {
+          drawWorldAngleArc(ctx, helpers, { x: 0, y: 0 }, { x: 1, y: 0 }, p1, theme.accentAmber, {
+            radiusPx: 28,
+            fill: 'rgba(217,119,6,0.14)',
+            signedDirection: rotAng >= 0 ? 'ccw' : 'cw',
+            label: `θ = ${formatDegBadgeLabel(rotAng)}`,
+          });
+        }
         helpers.drawVector(0, 0, p1.x, p1.y, theme.accentRose, 2.8, 10);
         helpers.drawLabel(`î' (${p1.x.toFixed(2)}, ${p1.y.toFixed(2)})`, p1.x, p1.y, theme.accentRose, {
           offsetX: 8,
@@ -692,7 +683,8 @@ export default function LinearTransformLab() {
           <Scene3D
             isDark={isDark}
             showAxes={false}
-            initialCameraPosition={[4.2, 3.0, 4.4]}
+            initialCameraPosition={[5.4, 3.6, 5.8]}
+            initialTarget={[0, 0.35, 0]}
             onMountScene={handleMountScene}
             toolbarExtra={
               <button

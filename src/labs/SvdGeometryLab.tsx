@@ -7,12 +7,13 @@ import { useTheme } from '../context/ThemeContext';
 import { Canvas2D } from '../engines/canvas2d/Canvas2D';
 import type { Viewport2D } from '../engines/canvas2d/coordinate';
 import type { DrawHelpers } from '../engines/canvas2d/draw';
+import { drawWorldAngleArc } from '../engines/canvas2d/geometryDraw';
 import {
   applyMatrix2,
   formatMatrix2Latex,
   type Matrix2,
 } from '../math/linearTransform';
-import { formatDegAndRadLatex } from '../math/angleFormat';
+import { formatDegAndRadLatex, formatDegBadgeLabel } from '../math/angleFormat';
 import {
   SVD_PRESETS,
   computeSvd2x2,
@@ -249,6 +250,21 @@ export default function SvdGeometryLab() {
       const w2Norm = Math.hypot(w2.x, w2.y);
 
       const drawn1 = drawSafeVector(helpers, 0, 0, w1.x, w1.y, theme.accentRose, 2.8, 10);
+      if (drawn1 && ((progress > 0.05 && progress < 1.05) || (progress > 2.05 && progress <= 3.0))) {
+        const srcVec = progress < 1.05 ? v1 : applyMatrix2(evaluateSvdStageMatrix(svd, 2), v1);
+        if (Math.hypot(srcVec.x, srcVec.y) > 0.08 && w1Norm > 0.08) {
+          let dAng = Math.atan2(w1.y, w1.x) - Math.atan2(srcVec.y, srcVec.x);
+          while (dAng > Math.PI) dAng -= Math.PI * 2;
+          while (dAng < -Math.PI) dAng += Math.PI * 2;
+          if (Math.abs(dAng) > (2 * Math.PI) / 180) {
+            drawWorldAngleArc(ctx, helpers, { x: 0, y: 0 }, srcVec, w1, theme.accentAmber, {
+              radiusPx: 26,
+              fill: 'rgba(217,119,6,0.12)',
+              label: `${progress < 1.05 ? 'Vᵀ' : 'U'} ${formatDegBadgeLabel(dAng)}`,
+            });
+          }
+        }
+      }
       if (drawn1) {
         const label1 =
           progress >= 1.9

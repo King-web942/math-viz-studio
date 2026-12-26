@@ -4,10 +4,12 @@ import { Pause, Play } from 'lucide-react';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { useSceneBridge } from '../context/SceneBridgeContext';
 import { useTheme } from '../context/ThemeContext';
 import { Scene3D, type Scene3DContext } from '../engines/scene3d/Scene3D';
 import { disposeObject3D } from '../engines/scene3d/dispose';
-import { degToRad, formatDegAndRadLatex, radToDeg } from '../math/angleFormat';
+import { create3DPillLabelSprite } from '../engines/scene3d/labelSprite';
+import { degToRad, formatDegAndRadLatex, formatDegBadgeLabel, radToDeg } from '../math/angleFormat';
 import {
   CONE_HEIGHT,
   CONE_RADIUS,
@@ -149,6 +151,158 @@ function buildPlaneAndSectionGroup(
   );
   group.add(arrow);
 
+  // 3D Azimuth (α in XZ plane from +X) and Tilt (β from +Y) closed angle sectors & crisp pill labels
+  const horizLen = Math.hypot(nVec.x, nVec.z);
+  const tiltRad = Math.acos(Math.max(-1, Math.min(1, nVec.y)));
+  if (horizLen > 1e-3 && Math.sin(tiltRad) > 1e-3) {
+    const hDir = new THREE.Vector3(nVec.x / horizLen, 0, nVec.z / horizLen);
+    // Blue horizontal XZ projection ray (length matched to normal arrow) + vertical dashed drop line
+    const tipPt = oVec.clone().addScaledVector(nVec, 0.95);
+    const projPt = oVec.clone().addScaledVector(hDir, horizLen * 0.95);
+    group.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([oVec, projPt]),
+        new THREE.LineBasicMaterial({ color: isDark ? 0x38bdf8 : 0x0284c7 }),
+      ),
+    );
+    const dropLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([tipPt, projPt]),
+      new THREE.LineDashedMaterial({
+        color: isDark ? 0x94a3b8 : 0x64748b,
+        dashSize: 0.07,
+        gapSize: 0.05,
+      }),
+    );
+    dropLine.computeLineDistances();
+    group.add(dropLine);
+
+    // 3D right-angle square at projection foot on horizontal plane
+    const raSize = Math.min(0.14, horizLen * 0.45);
+    if (raSize > 0.03) {
+      const raPts = [
+        projPt.clone().addScaledVector(hDir, -raSize),
+        projPt.clone().addScaledVector(hDir, -raSize).add(new THREE.Vector3(0, raSize * Math.sign(nVec.y || 1), 0)),
+        projPt.clone().add(new THREE.Vector3(0, raSize * Math.sign(nVec.y || 1), 0)),
+      ];
+      group.add(
+        new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(raPts),
+          new THREE.LineBasicMaterial({ color: isDark ? 0x94a3b8 : 0x64748b }),
+        ),
+      );
+    }
+
+    const azRad = Math.atan2(nVec.z, nVec.x);
+    if (Math.abs(azRad) > 0.04) {
+      const rAz = 0.78;
+      const segs = 28;
+      const pts: THREE.Vector3[] = [];
+      const fanPos: number[] = [];
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * azRad;
+        pts.push(new THREE.Vector3(oVec.x + rAz * Math.cos(a), oVec.y, oVec.z + rAz * Math.sin(a)));
+      }
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * azRad;
+        const a1 = ((i + 1) / segs) * azRad;
+        fanPos.push(
+          oVec.x, oVec.y, oVec.z,
+          oVec.x + rAz * Math.cos(a0), oVec.y, oVec.z + rAz * Math.sin(a0),
+          oVec.x + rAz * Math.cos(a1), oVec.y, oVec.z + rAz * Math.sin(a1),
+        );
+      }
+      const fanGeo = new THREE.BufferGeometry();
+      fanGeo.setAttribute('position', new THREE.Float32BufferAttribute(fanPos, 3));
+      fanGeo.computeVertexNormals();
+      group.add(
+        new THREE.Mesh(
+          fanGeo,
+          new THREE.MeshBasicMaterial({
+            color: isDark ? 0x38bdf8 : 0x0284c7,
+            transparent: true,
+            opacity: isDark ? 0.22 : 0.16,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+        ),
+      );
+      group.add(
+        new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(pts),
+          new THREE.LineBasicMaterial({ color: isDark ? 0x38bdf8 : 0x0284c7 }),
+        ),
+      );
+      const midAz = azRad * 0.5;
+      const spAz = create3DPillLabelSprite(`α = ${formatDegBadgeLabel(azRad)}`, {
+        worldHeight: 0.28,
+        textColor: isDark ? '#7dd3fc' : '#0369a1',
+        bgColor: isDark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.95)',
+        borderColor: isDark ? '#38bdf8' : '#0284c7',
+      });
+      spAz.position.set(
+        oVec.x + (rAz + 0.36) * Math.cos(midAz),
+        oVec.y + 0.08,
+        oVec.z + (rAz + 0.36) * Math.sin(midAz),
+      );
+      group.add(spAz);
+    }
+
+    if (tiltRad > 0.04) {
+      const rTilt = 0.86;
+      const segs = 28;
+      const ptsT: THREE.Vector3[] = [];
+      const fanPosT: number[] = [];
+      for (let i = 0; i <= segs; i++) {
+        const b = (i / segs) * tiltRad;
+        ptsT.push(
+          oVec.clone().add(new THREE.Vector3(0, rTilt * Math.cos(b), 0)).addScaledVector(hDir, rTilt * Math.sin(b)),
+        );
+      }
+      for (let i = 0; i < segs; i++) {
+        const b0 = (i / segs) * tiltRad;
+        const b1 = ((i + 1) / segs) * tiltRad;
+        const p0 = oVec.clone().add(new THREE.Vector3(0, rTilt * Math.cos(b0), 0)).addScaledVector(hDir, rTilt * Math.sin(b0));
+        const p1 = oVec.clone().add(new THREE.Vector3(0, rTilt * Math.cos(b1), 0)).addScaledVector(hDir, rTilt * Math.sin(b1));
+        fanPosT.push(oVec.x, oVec.y, oVec.z, p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+      }
+      const fanGeoT = new THREE.BufferGeometry();
+      fanGeoT.setAttribute('position', new THREE.Float32BufferAttribute(fanPosT, 3));
+      fanGeoT.computeVertexNormals();
+      group.add(
+        new THREE.Mesh(
+          fanGeoT,
+          new THREE.MeshBasicMaterial({
+            color: isDark ? 0xfb7185 : 0xe11d48,
+            transparent: true,
+            opacity: isDark ? 0.22 : 0.16,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+        ),
+      );
+      group.add(
+        new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(ptsT),
+          new THREE.LineBasicMaterial({ color: isDark ? 0xfb7185 : 0xe11d48 }),
+        ),
+      );
+      const midT = tiltRad * 0.5;
+      const spT = create3DPillLabelSprite(`β = ${formatDegBadgeLabel(tiltRad)}`, {
+        worldHeight: 0.28,
+        textColor: isDark ? '#fda4af' : '#be123c',
+        bgColor: isDark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.95)',
+        borderColor: isDark ? '#fb7185' : '#e11d48',
+      });
+      spT.position.copy(
+        oVec
+          .clone()
+          .add(new THREE.Vector3(0, (rTilt + 0.34) * Math.cos(midT), 0))
+          .addScaledVector(hDir, (rTilt + 0.34) * Math.sin(midT)),
+      );
+      group.add(spT);
+    }
+  }
+
   // Filled cross-section polygon
   if (points2D.length >= 3 && area >= 1e-4) {
     const shape = new THREE.Shape();
@@ -191,6 +345,17 @@ export default function SolidCrossSectionLab() {
   const [tilt, setTilt] = useState<number>(54.7);
   const [offset, setOffset] = useState<number>(0);
   const [sweeping, setSweeping] = useState<boolean>(false);
+
+  useSceneBridge('solid-cross-section-3d', {
+    captureState: () => ({ solid, azimuth, tilt, offset }),
+    restoreState: (s) => {
+      setSweeping(false);
+      if (s.solid === 'cube' || s.solid === 'cylinder' || s.solid === 'cone') setSolid(s.solid);
+      if (typeof s.azimuth === 'number') setAzimuth(s.azimuth);
+      if (typeof s.tilt === 'number') setTilt(s.tilt);
+      if (typeof s.offset === 'number') setOffset(s.offset);
+    },
+  });
 
   const sweepDirRef = useRef<1 | -1>(1);
   const sceneCtxRef = useRef<Scene3DContext | null>(null);
