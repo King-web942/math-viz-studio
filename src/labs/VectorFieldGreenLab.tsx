@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Pause, Play } from 'lucide-react';
 import { AutoParamSliders, FormulaInput, useAutoParams } from '../components/FormulaInput';
+import { formatZeroSafeResidual } from '../utils/formatResidual';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
@@ -598,7 +599,7 @@ export default function VectorFieldGreenLab() {
               {Number.isFinite(workDiff) && workDiff < 1e-3 ? (
                 <>
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                  <span>第二类做功差值 {workDiff.toExponential(2)} → 当前路径无关</span>
+                  <span>第二类做功差值 {formatZeroSafeResidual(workDiff)} → 当前路径无关</span>
                 </>
               ) : (
                 <>
@@ -632,7 +633,7 @@ export default function VectorFieldGreenLab() {
               />
               {!greenRes.hasSingularityInside && Number.isFinite(greenRes.absDiff) && (
                 <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
-                  数值恒等误差 |LHS − RHS| = {greenRes.absDiff.toExponential(2)}
+                  数值恒等误差 |LHS − RHS| = {formatZeroSafeResidual(greenRes.absDiff)}
                 </div>
               )}
             </div>

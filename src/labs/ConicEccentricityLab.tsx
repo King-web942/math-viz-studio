@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, Trash2 } from 'lucide-react';
 import { GeometryToolbar } from '../components/GeometryToolbar';
+import { formatZeroSafeResidual } from '../utils/formatResidual';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
@@ -1236,7 +1237,7 @@ export default function ConicEccentricityLab() {
             </div>
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2">
               <MathFormula latex={focalTri.kind === 'ellipse' ? `S = b^2\\tan\\frac{\\theta}{2} = ${formatExactLatex(focalTri.areaByFormula)}` : `S = b^2\\cot\\frac{\\theta}{2} = ${formatExactLatex(focalTri.areaByFormula)}`} displayMode />
-              <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">误差 = {focalTri.formulaResidual.toExponential(2)}</div>
+              <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">误差 = {formatZeroSafeResidual(focalTri.formulaResidual)}</div>
             </div>
           </div>
         ) : tab === 'chord_midpoint' ? (
@@ -1246,7 +1247,7 @@ export default function ConicEccentricityLab() {
               <MathFormula latex={`k_{PA}\\cdot k_{PB} = ${thirdDef.product !== null ? formatExactLatex(thirdDef.product, 4) : '\\text{—}'}`} displayMode />
               <MathFormula latex={`e^2 - 1 = ${formatExactLatex(thirdDef.eSquaredMinusOne, 4)}`} displayMode />
               {thirdDef.residual !== null && (
-                <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">误差 = {thirdDef.residual.toExponential(2)}</div>
+                <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">误差 = {formatZeroSafeResidual(thirdDef.residual)}</div>
               )}
             </div>
           ) : (
@@ -1272,14 +1273,14 @@ export default function ConicEccentricityLab() {
               <MathFormula latex={`\\frac{1}{|AF|} + \\frac{1}{|BF|} = ${formatExactLatex(paraFocal.reciprocalSum, 4)} = \\frac{2}{p}`} displayMode />
             </div>
             <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-center font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
-              直径圆相切准线误差 = {paraFocal.tangencyResidual.toExponential(2)} · 倒数和误差 = {paraFocal.reciprocalResidual.toExponential(2)}
+              直径圆相切准线误差 = {formatZeroSafeResidual(paraFocal.tangencyResidual)} · 倒数和误差 = {formatZeroSafeResidual(paraFocal.reciprocalResidual)}
             </div>
           </div>
         ) : tab === 'optics_polar' ? (
           opMode === 'optics' ? (
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs">
               <MathFormula latex={`\\theta_{\\text{in}} = ${formatDegBadgeLabel(optical.angleInRad).replace('°', '^\\circ')},\\quad \\theta_{\\text{out}} = ${formatDegBadgeLabel(optical.angleOutRad).replace('°', '^\\circ')}`} displayMode />
-              <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">反射角误差 = {optical.angleResidual.toExponential(2)} rad</div>
+              <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">反射角误差 = {formatZeroSafeResidual(optical.angleResidual)} rad</div>
             </div>
           ) : (
             <div className="space-y-2 text-xs">
@@ -1299,7 +1300,7 @@ export default function ConicEccentricityLab() {
               )}
               {crossChord && crossChord.valid && (
                 <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-center font-mono text-[10px] text-rose-700 dark:text-rose-300">
-                  交错弦误差：{crossChord.residual1 !== null && crossChord.residual1 !== undefined ? crossChord.residual1.toExponential(2) : '—'} / {crossChord.residual2 !== null && crossChord.residual2 !== undefined ? crossChord.residual2.toExponential(2) : '—'}
+                  交错弦误差：{crossChord.residual1 !== null && crossChord.residual1 !== undefined ? formatZeroSafeResidual(crossChord.residual1) : '—'} / {crossChord.residual2 !== null && crossChord.residual2 !== undefined ? formatZeroSafeResidual(crossChord.residual2) : '—'}
                 </div>
               )}
               <div className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${polarRes.position === 'outside' ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : polarRes.position === 'on' ? 'border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'}`}>

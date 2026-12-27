@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { GeometryToolbar } from '../components/GeometryToolbar';
+import { formatZeroSafeResidual } from '../utils/formatResidual';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
@@ -469,7 +470,7 @@ export default function GeometricTransformsLab() {
             <MathFormula latex={`\\triangle OAC \\sim \\triangle OBD,\\quad \\frac{|BD|}{|AC|} = ${hih.lenRatio.toFixed(3)}`} displayMode />
             <MathFormula latex={`\\angle(AC, BD) = ${formatDegAndRadLatex(hihAngle.matchedAngleRad, { degDecimals: 1 })}`} displayMode />
             <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
-              拉手线夹角恒等于公共顶角 α（误差 {radToDeg(Math.abs(hihAngle.matchedAngleRad - hihApex)).toExponential(1)}°）
+              拉手线夹角恒等于公共顶角 α（误差 {formatZeroSafeResidual(radToDeg(Math.abs(hihAngle.matchedAngleRad - hihApex)))}°）
             </div>
           </div>
         ) : modelKind === 'half_angle' ? (

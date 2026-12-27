@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { GeometryToolbar } from '../components/GeometryToolbar';
+import { formatZeroSafeResidual } from '../utils/formatResidual';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
@@ -543,7 +544,7 @@ export default function CircleTheoremsLab() {
               <MathFormula latex={`|AM| = ${chordPerp.am.toFixed(3)},\\quad |BM| = ${chordPerp.bm.toFixed(3)}`} displayMode />
               <MathFormula latex={`r^2 = d^2 + \\left(\\frac{AB}{2}\\right)^2 = ${(chordPerp.d ** 2 + chordPerp.am ** 2).toFixed(3)}`} displayMode />
               <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
-                勾股误差 = {chordPerp.pythagoreanResidual.toExponential(2)} · 弦心距 d = {chordPerp.d.toFixed(3)}
+                勾股误差 = {formatZeroSafeResidual(chordPerp.pythagoreanResidual)} · 弦心距 d = {chordPerp.d.toFixed(3)}
               </div>
             </div>
           </div>
@@ -581,7 +582,7 @@ export default function CircleTheoremsLab() {
               <MathFormula latex={`|AC|\\cdot|BD| = ${ptolemy.lhs.toFixed(3)}`} displayMode />
               <MathFormula latex={`|AB|\\cdot|CD| + |AD|\\cdot|BC| = ${ptolemy.rhs.toFixed(3)}`} displayMode />
               <div className="mt-0.5 text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
-                托勒密误差 = {ptolemy.residual.toExponential(2)}
+                托勒密误差 = {formatZeroSafeResidual(ptolemy.residual)}
               </div>
             </div>
           </div>

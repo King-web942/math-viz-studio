@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, Trash2 } from 'lucide-react';
 import { GeometryToolbar } from '../components/GeometryToolbar';
+import { formatZeroSafeResidual } from '../utils/formatResidual';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
@@ -838,7 +839,7 @@ export default function MovingPointLocusLab() {
                 <MathFormula latex={`|PQ| = \\sin\\alpha\\cdot|PB| = ${hbRes.pq.toFixed(3)}\\ (k=${hbRes.k.toFixed(3)})`} displayMode />
                 <MathFormula latex={`|PA| + k|PB| = ${hbRes.weightedCurrent.toFixed(3)} \\ge ${hbRes.weightedMin.toFixed(3)}`} displayMode />
               </div>
-              <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">恒等误差 ||PQ| − k|PB|| = {hbRes.identityResidual.toExponential(2)}</div>
+              <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">恒等误差 ||PQ| − k|PB|| = {formatZeroSafeResidual(hbRes.identityResidual)}</div>
             </div>
           ) : (
             <div className="space-y-2 text-xs">
@@ -847,7 +848,7 @@ export default function MovingPointLocusLab() {
                 <MathFormula latex={`k|PB| = |PC| = ${amRes.pc.toFixed(3)}`} displayMode />
                 <MathFormula latex={`|PA| + k|PB| = ${amRes.weightedCurrent.toFixed(3)} \\ge |AC| = ${amRes.weightedMin.toFixed(3)}`} displayMode />
               </div>
-              <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">相似误差 |k|PB| − |PC|| = {amRes.similarityResidual.toExponential(2)}</div>
+              <div className="text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">相似误差 |k|PB| − |PC|| = {formatZeroSafeResidual(amRes.similarityResidual)}</div>
             </div>
           )
         ) : tab === 'apollonius' ? (

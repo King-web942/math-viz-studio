@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { GeometryToolbar } from '../components/GeometryToolbar';
+import { formatZeroSafeResidual } from '../utils/formatResidual';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { useSceneBridge } from '../context/SceneBridgeContext';
@@ -404,7 +405,7 @@ export default function TriangleCentersLab() {
               <div className="mb-1 text-[10px] font-medium text-[var(--text-muted)]">欧拉线比例验证（O–G–H 共线）</div>
               <MathFormula latex={`|GH| = ${tri.distGH.toFixed(3)},\\quad 2|GO| = ${(2 * tri.distGO).toFixed(3)}`} displayMode />
               <div className="mt-0.5 text-center font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
-                误差 |GH − 2GO| = {tri.eulerResidual.toExponential(2)}
+                误差 |GH − 2GO| = {formatZeroSafeResidual(tri.eulerResidual)}
               </div>
             </div>
 

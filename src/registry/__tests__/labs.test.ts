@@ -222,14 +222,55 @@ describe('lab registry', () => {
     ]);
   });
 
-  it('groups labs in declared category order with expected counts', () => {
+  it('groups labs in textbook category and exact learning order', () => {
+    expect([...LAB_CATEGORIES]).toEqual(['平面几何', '初高中基础', '大学微积分', '线性代数']);
     const groups = groupLabsByCategory(LAB_METADATA);
     expect(groups.map((g) => g.category)).toEqual([...LAB_CATEGORIES]);
     expect(groups.map((g) => [g.category, g.items.length])).toEqual([
-      ['初高中基础', 5],
       ['平面几何', 4],
+      ['初高中基础', 5],
       ['大学微积分', 15],
       ['线性代数', 7],
+    ]);
+
+    expect(groups[0].items.map((l) => l.id)).toEqual([
+      'triangle-centers-euler-line',
+      'circle-theorems-lab',
+      'geometric-transforms-models',
+      'moving-point-locus-extrema',
+    ]);
+    expect(groups[1].items.map((l) => l.id)).toEqual([
+      'multi-plot-board',
+      'trig-unit-circle',
+      'solid-cross-section-3d',
+      'conic-eccentricity',
+      'complex-euler-plane',
+    ]);
+    expect(groups[2].items.map((l) => l.id)).toEqual([
+      'epsilon-delta-squeeze',
+      'ivt-bisection',
+      'derivative-secant-tangent',
+      'mean-value-curve-analysis',
+      'riemann-ftc',
+      'improper-integral-sub',
+      'area-solid-revolution',
+      'ode-slope-phase-plane',
+      'space-geometry-quadrics-3d',
+      'multivariate-surface-3d',
+      'lagrange-multipliers-3d',
+      'multiple-integrals-3d',
+      'vector-field-green-2d',
+      'gauss-stokes-3d',
+      'taylor-fourier-series',
+    ]);
+    expect(groups[3].items.map((l) => l.id)).toEqual([
+      'linear-transform',
+      'nullspace-linear-system',
+      'least-squares-subspaces-3d',
+      'gram-schmidt-qr-3d',
+      'eigen-power-iteration',
+      'quadratic-form-axes-3d',
+      'svd-geometry',
     ]);
   });
 
