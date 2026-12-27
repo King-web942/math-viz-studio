@@ -17,6 +17,7 @@ import {
   addMathPoint3D,
   addTubePolyline3D,
   buildMathZUpAxes,
+  createMathZClipPlanes,
   formatCleanFixed,
   mathToThree,
 } from '../engines/scene3d/mathZUp';
@@ -206,15 +207,20 @@ export default function LagrangeMultipliersLab() {
     const root = new THREE.Group();
     root.add(buildMathZUpAxes(isDark, { length: Math.min(2.25, domainHalf - 0.15), labelOffset: 0.24 }));
 
-    const segs = isLowRes ? 24 : 38;
+    const segs = isLowRes ? 28 : 48;
     const zMin = -1.6;
     const zMax = 2.2;
     const zSpan = Math.max(1e-4, zStats.maxZ - zStats.minZ);
-    const zMap = (z: number) => Math.max(zMin, Math.min(zMax, ((z - zStats.minZ) / zSpan) * 2.4 - 0.8));
+    const clipPlanes = createMathZClipPlanes(zMin, zMax);
+    const zScale = 2.4 / zSpan;
+    const zMapRaw = (z: number) => (z - zStats.minZ) * zScale - 0.8;
+    const zMapSafe = (z: number) => Math.max(zMin * 4, Math.min(zMax * 4, zMapRaw(z)));
+    const zMap = (z: number) => Math.max(zMin, Math.min(zMax, zMapRaw(z)));
 
-    // Objective surface z = f(x,y)
+    // Objective surface z = f(x,y) with GPU pixel clipping & smooth central-difference normals
     const vCount = (segs + 1) * (segs + 1);
     const pos = new Float32Array(vCount * 3);
+    const norm = new Float32Array(vCount * 3);
     const col = new Float32Array(vCount * 3);
     const ok = new Uint8Array(vCount);
     const idx: number[] = [];
@@ -224,10 +230,23 @@ export default function LagrangeMultipliersLab() {
       for (let i = 0; i <= segs; i++) {
         const x = -domainHalf + (2 * domainHalf * i) / segs;
         const zRaw = evalF(x, y);
-        if (Number.isFinite(zRaw) && Math.abs(zRaw) < 12) {
+        const mapped = zMapRaw(zRaw);
+        if (Number.isFinite(zRaw) && Number.isFinite(mapped) && Math.abs(mapped) < zMax * 4) {
           ok[ptr] = 1;
-          const t = mathToThree(x, y, zMap(zRaw));
+          const t = mathToThree(x, y, zMapSafe(zRaw));
           pos[ptr * 3] = t.x; pos[ptr * 3 + 1] = t.y; pos[ptr * 3 + 2] = t.z;
+
+          const grad = grad2D(evalF, x, y, 1e-3);
+          const gx = grad.x * zScale;
+          const gy = grad.y * zScale;
+          if (Number.isFinite(gx) && Number.isFinite(gy)) {
+            const invN = 1 / Math.hypot(gx, gy, 1);
+            const nt = mathToThree(-gx * invN, -gy * invN, invN);
+            norm[ptr * 3] = nt.x; norm[ptr * 3 + 1] = nt.y; norm[ptr * 3 + 2] = nt.z;
+          } else {
+            norm[ptr * 3] = 0; norm[ptr * 3 + 1] = 1; norm[ptr * 3 + 2] = 0;
+          }
+
           const [r, g, b] = sampleHeightColor((zRaw - zStats.minZ) / zSpan);
           col[ptr * 3] = r; col[ptr * 3 + 1] = g; col[ptr * 3 + 2] = b;
         }
@@ -245,12 +264,20 @@ export default function LagrangeMultipliersLab() {
     }
     const sGeo = new THREE.BufferGeometry();
     sGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    sGeo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
     sGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     sGeo.setIndex(idx);
-    sGeo.computeVertexNormals();
     const sMesh = new THREE.Mesh(
       sGeo,
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, transparent: true, opacity: 0.56, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.45,
+        transparent: true,
+        opacity: 0.56,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        clippingPlanes: clipPlanes,
+      }),
     );
     sMesh.renderOrder = 3;
     root.add(sMesh);
@@ -262,7 +289,7 @@ export default function LagrangeMultipliersLab() {
       addTubePolyline3D(root, basePts, 0xf59e0b, 0.018, 12);
       addTubePolyline3D(root, liftedPts, 0xf59e0b, 0.036, 16);
 
-      // Semi-transparent vertical constraint curtain + soft vertical ruling lines (母线)
+      // Semi-transparent vertical constraint curtain + soft vertical ruling lines (GPU-clipped to [zMin, zMax])
       const cVerts: number[] = [];
       const rulingVerts: number[] = [];
       const rulingStep = Math.max(4, Math.floor(br.points.length / 10));
@@ -271,8 +298,8 @@ export default function LagrangeMultipliersLab() {
         const p1 = br.points[i + 1];
         const b0 = mathToThree(p0.x, p0.y, zMin);
         const b1 = mathToThree(p1.x, p1.y, zMin);
-        const u0 = mathToThree(p0.x, p0.y, zMap(evalF(p0.x, p0.y)));
-        const u1 = mathToThree(p1.x, p1.y, zMap(evalF(p1.x, p1.y)));
+        const u0 = mathToThree(p0.x, p0.y, zMapSafe(evalF(p0.x, p0.y)));
+        const u1 = mathToThree(p1.x, p1.y, zMapSafe(evalF(p1.x, p1.y)));
         cVerts.push(b0.x, b0.y, b0.z, b1.x, b1.y, b1.z, u1.x, u1.y, u1.z, b0.x, b0.y, b0.z, u1.x, u1.y, u1.z, u0.x, u0.y, u0.z);
         if (i % rulingStep === 0) {
           rulingVerts.push(b0.x, b0.y, b0.z, u0.x, u0.y, u0.z);
@@ -284,7 +311,14 @@ export default function LagrangeMultipliersLab() {
         cGeo.computeVertexNormals();
         const cMesh = new THREE.Mesh(
           cGeo,
-          new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false }),
+          new THREE.MeshBasicMaterial({
+            color: 0xf59e0b,
+            transparent: true,
+            opacity: 0.26,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            clippingPlanes: clipPlanes,
+          }),
         );
         cMesh.renderOrder = 4;
         root.add(cMesh);
@@ -294,7 +328,13 @@ export default function LagrangeMultipliersLab() {
         rGeo.setAttribute('position', new THREE.Float32BufferAttribute(rulingVerts, 3));
         const rLines = new THREE.LineSegments(
           rGeo,
-          new THREE.LineBasicMaterial({ color: 0xd97706, transparent: true, opacity: 0.36, depthWrite: false }),
+          new THREE.LineBasicMaterial({
+            color: 0xd97706,
+            transparent: true,
+            opacity: 0.36,
+            depthWrite: false,
+            clippingPlanes: clipPlanes,
+          }),
         );
         rLines.renderOrder = 5;
         root.add(rLines);

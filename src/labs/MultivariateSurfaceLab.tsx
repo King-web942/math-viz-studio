@@ -11,6 +11,7 @@ import { useInteractiveQuality } from '../hooks/useQualityThrottle';
 import { Scene3D, type Scene3DContext } from '../engines/scene3d/Scene3D';
 import { disposeObject3D } from '../engines/scene3d/dispose';
 import { create3DAxisLabelSprite } from '../engines/scene3d/labelSprite';
+import { createMathZClipPlanes } from '../engines/scene3d/mathZUp';
 import {
   numericalPartialX,
   numericalPartialY,
@@ -125,9 +126,12 @@ function buildSurfaceAndFieldGroup(
   const [zMin, zMax] = fn.zRange;
   const zSpan = Math.max(1e-6, zMax - zMin);
 
-  // 1. Vertex-colored surface mesh with safe NaN/Infinity clamping
+  // 1. Vertex-colored surface mesh with GPU local clipping planes & exact smooth analytical normals
+  const zClip = 2.35;
+  const clipPlanes = createMathZClipPlanes(-zClip, zClip);
   const vertexCount = (gridSegs + 1) * (gridSegs + 1);
   const positions = new Float32Array(vertexCount * 3);
+  const normals = new Float32Array(vertexCount * 3);
   const colors = new Float32Array(vertexCount * 3);
   const validVert = new Uint8Array(vertexCount);
   const indices: number[] = [];
@@ -138,13 +142,27 @@ function buildSurfaceAndFieldGroup(
     for (let i = 0; i <= gridSegs; i++) {
       const mathX = -half + (i / gridSegs) * size;
       const rawZ = fn.f(mathX, mathY);
-      const isOk = Number.isFinite(rawZ) && Math.abs(rawZ) <= 6;
+      const isOk = Number.isFinite(rawZ) && Math.abs(rawZ) <= zClip * 4;
       validVert[ptr] = isOk ? 1 : 0;
-      const mathZ = isOk ? Math.max(-2.6, Math.min(2.6, rawZ)) : 0;
+      const mathZ = isOk ? rawZ : 0;
       const p = toThree(mathX, mathY, mathZ);
       positions[ptr * 3] = p.x;
       positions[ptr * 3 + 1] = p.y;
       positions[ptr * 3 + 2] = p.z;
+
+      const fx = isOk ? fn.fx(mathX, mathY) : 0;
+      const fy = isOk ? fn.fy(mathX, mathY) : 0;
+      if (Number.isFinite(fx) && Number.isFinite(fy)) {
+        const invN = 1 / Math.hypot(fx, fy, 1);
+        const nt = toThree(-fx * invN, -fy * invN, invN);
+        normals[ptr * 3] = nt.x;
+        normals[ptr * 3 + 1] = nt.y;
+        normals[ptr * 3 + 2] = nt.z;
+      } else {
+        normals[ptr * 3] = 0;
+        normals[ptr * 3 + 1] = 1;
+        normals[ptr * 3 + 2] = 0;
+      }
 
       const [r, g, b] = sampleHeightColor((mathZ - zMin) / zSpan);
       colors[ptr * 3] = r;
@@ -168,9 +186,9 @@ function buildSurfaceAndFieldGroup(
 
   const surfGeo = new THREE.BufferGeometry();
   surfGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  surfGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   surfGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   surfGeo.setIndex(indices);
-  surfGeo.computeVertexNormals();
 
   const surfMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -179,10 +197,11 @@ function buildSurfaceAndFieldGroup(
     side: THREE.DoubleSide,
     transparent: true,
     opacity: 0.9,
+    clippingPlanes: clipPlanes,
   });
   group.add(new THREE.Mesh(surfGeo, surfMat));
 
-  // Subtle surface iso-parameter grid lines
+  // Subtle surface iso-parameter grid lines (GPU-clipped identically to the surface)
   const wireVerts: number[] = [];
   const lineStep = 8;
   for (let j = 0; j <= gridSegs; j += lineStep) {
@@ -190,8 +209,11 @@ function buildSurfaceAndFieldGroup(
     for (let i = 0; i < gridSegs; i++) {
       const x0 = -half + (i / gridSegs) * size;
       const x1 = -half + ((i + 1) / gridSegs) * size;
-      const p0 = toThree(x0, mathY, fn.f(x0, mathY) + 0.004);
-      const p1 = toThree(x1, mathY, fn.f(x1, mathY) + 0.004);
+      const z0 = fn.f(x0, mathY);
+      const z1 = fn.f(x1, mathY);
+      if (!Number.isFinite(z0) || !Number.isFinite(z1) || Math.abs(z0) > zClip * 4 || Math.abs(z1) > zClip * 4) continue;
+      const p0 = toThree(x0, mathY, z0 + 0.004);
+      const p1 = toThree(x1, mathY, z1 + 0.004);
       wireVerts.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
     }
   }
@@ -200,8 +222,11 @@ function buildSurfaceAndFieldGroup(
     for (let j = 0; j < gridSegs; j++) {
       const y0 = -half + (j / gridSegs) * size;
       const y1 = -half + ((j + 1) / gridSegs) * size;
-      const p0 = toThree(mathX, y0, fn.f(mathX, y0) + 0.004);
-      const p1 = toThree(mathX, y1, fn.f(mathX, y1) + 0.004);
+      const z0 = fn.f(mathX, y0);
+      const z1 = fn.f(mathX, y1);
+      if (!Number.isFinite(z0) || !Number.isFinite(z1) || Math.abs(z0) > zClip * 4 || Math.abs(z1) > zClip * 4) continue;
+      const p0 = toThree(mathX, y0, z0 + 0.004);
+      const p1 = toThree(mathX, y1, z1 + 0.004);
       wireVerts.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
     }
   }
@@ -211,6 +236,7 @@ function buildSurfaceAndFieldGroup(
     color: isDark ? 0x0f172a : 0x1e293b,
     transparent: true,
     opacity: isDark ? 0.32 : 0.18,
+    clippingPlanes: clipPlanes,
   });
   group.add(new THREE.LineSegments(wireGeo, wireMat));
 

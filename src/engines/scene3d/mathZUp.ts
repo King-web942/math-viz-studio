@@ -21,6 +21,19 @@ export function vec3ToThree(v: Vec3Math): THREE.Vector3 {
   return new THREE.Vector3(v.y, v.z, v.x);
 }
 
+/**
+ * Generates horizontal GPU local-clipping planes matching math Z ∈ [zMin, zMax].
+ * Works identically for both mathToThree(x,y,z)=(y,z,x) and toThree(x,y,z)=(x,z,-y),
+ * since both map math +z directly onto Three.js +y.
+ * Requires `renderer.localClippingEnabled = true` (enabled in Scene3D.tsx).
+ */
+export function createMathZClipPlanes(zMin: number, zMax: number): THREE.Plane[] {
+  return [
+    new THREE.Plane(new THREE.Vector3(0, -1, 0), zMax),
+    new THREE.Plane(new THREE.Vector3(0, 1, 0), -zMin),
+  ];
+}
+
 /** Inverse mapping: Three.js (X, Y, Z) -> math (Z, X, Y). */
 export function threeToMath(v: THREE.Vector3): Vec3Math {
   return { x: v.z, y: v.x, z: v.y };

@@ -20,6 +20,7 @@ import {
   addSafeArrow3D,
   addTubePolyline3D,
   buildMathZUpAxes,
+  createMathZClipPlanes,
   formatCleanFixed,
   mathToThree,
   vec3ToThree,
@@ -58,30 +59,36 @@ function buildQuadricSurfaceMesh(
   isDark: boolean,
 ): THREE.Group {
   const g = new THREE.Group();
+  const zClip = 2.1;
+  const clipPlanes = createMathZClipPlanes(-zClip, zClip);
   const mat = new THREE.MeshStandardMaterial({
     color: isDark ? 0x38bdf8 : 0x2563eb,
-    roughness: 0.42,
+    roughness: 0.4,
     metalness: 0.08,
     transparent: true,
-    opacity: isDark ? 0.42 : 0.34,
+    opacity: isDark ? 0.44 : 0.36,
     side: THREE.DoubleSide,
     depthWrite: false,
+    clippingPlanes: clipPlanes,
   });
   const wireMat = new THREE.LineBasicMaterial({
     color: isDark ? 0x93c5fd : 0x1e3a8a,
     transparent: true,
     opacity: isDark ? 0.16 : 0.12,
     depthWrite: false,
+    clippingPlanes: clipPlanes,
   });
 
   const makeParamMesh = (
     uSegs: number,
     vSegs: number,
     evalPt: (u: number, v: number) => Vec3Math | null,
+    evalNormal: (p: Vec3Math) => Vec3Math,
     uRange: [number, number],
     vRange: [number, number],
   ) => {
     const pos = new Float32Array((uSegs + 1) * (vSegs + 1) * 3);
+    const norm = new Float32Array((uSegs + 1) * (vSegs + 1) * 3);
     const valid = new Uint8Array((uSegs + 1) * (vSegs + 1));
     const indices: number[] = [];
     let ptr = 0;
@@ -90,11 +97,19 @@ function buildQuadricSurfaceMesh(
       for (let i = 0; i <= uSegs; i++) {
         const u = uRange[0] + ((uRange[1] - uRange[0]) * i) / uSegs;
         const p = evalPt(u, v);
-        if (p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z) && Math.abs(p.x) < 3.2 && Math.abs(p.y) < 3.2 && Math.abs(p.z) < 3.2) {
+        // Only guard against extreme divergence so triangles cross z = ±zClip cleanly for GPU pixel clipping
+        if (p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z) && Math.abs(p.x) < 5.5 && Math.abs(p.y) < 5.5 && Math.abs(p.z) < zClip * 4) {
           const t = vec3ToThree(p);
           pos[ptr * 3] = t.x;
           pos[ptr * 3 + 1] = t.y;
           pos[ptr * 3 + 2] = t.z;
+
+          const nRaw = evalNormal(p);
+          const nLen = Math.hypot(nRaw.x, nRaw.y, nRaw.z);
+          const nt = nLen > 1e-8 ? vec3ToThree({ x: nRaw.x / nLen, y: nRaw.y / nLen, z: nRaw.z / nLen }) : new THREE.Vector3(0, 1, 0);
+          norm[ptr * 3] = nt.x;
+          norm[ptr * 3 + 1] = nt.y;
+          norm[ptr * 3 + 2] = nt.z;
           valid[ptr] = 1;
         }
         ptr++;
@@ -113,8 +128,8 @@ function buildQuadricSurfaceMesh(
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
     geo.setIndex(indices);
-    geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, mat.clone());
     mesh.renderOrder = 3;
     g.add(mesh);
@@ -123,59 +138,74 @@ function buildQuadricSurfaceMesh(
     g.add(wire);
   };
 
-  const n = Math.max(18, segs);
+  const n = Math.max(24, segs);
+  const a2 = Math.max(1e-6, a * a);
+  const b2 = Math.max(1e-6, b * b);
+  const c2 = Math.max(1e-6, c * c);
+
   if (type === 'ellipsoid') {
     makeParamMesh(
       n,
       Math.round(n * 0.7),
       (u, v) => ({ x: a * Math.sin(v) * Math.cos(u), y: b * Math.sin(v) * Math.sin(u), z: c * Math.cos(v) }),
+      (p) => ({ x: p.x / a2, y: p.y / b2, z: p.z / c2 }),
       [0, Math.PI * 2],
       [0, Math.PI],
     );
   } else if (type === 'hyperboloid1') {
     makeParamMesh(
       n,
-      Math.round(n * 0.6),
+      Math.round(n * 0.65),
       (u, v) => ({ x: a * Math.cosh(v) * Math.cos(u), y: b * Math.cosh(v) * Math.sin(u), z: c * Math.sinh(v) }),
+      (p) => ({ x: p.x / a2, y: p.y / b2, z: -p.z / c2 }),
       [0, Math.PI * 2],
-      [-1.15, 1.15],
+      [-1.45, 1.45],
     );
   } else if (type === 'hyperboloid2') {
     for (const sign of [1, -1] as const) {
       makeParamMesh(
         n,
-        Math.round(n * 0.5),
+        Math.round(n * 0.55),
         (u, v) => ({ x: a * Math.sinh(v) * Math.cos(u), y: b * Math.sinh(v) * Math.sin(u), z: sign * c * Math.cosh(v) }),
+        (p) => ({ x: p.x / a2, y: p.y / b2, z: -p.z / c2 }),
         [0, Math.PI * 2],
-        [0, 1.3],
+        [0, 1.55],
       );
     }
   } else if (type === 'elliptic_paraboloid') {
     makeParamMesh(
       n,
-      Math.round(n * 0.5),
+      Math.round(n * 0.55),
       (u, r) => ({ x: a * r * Math.cos(u), y: b * r * Math.sin(u), z: r * r }),
+      (p) => ({ x: (2 * p.x) / a2, y: (2 * p.y) / b2, z: -1 }),
       [0, Math.PI * 2],
-      [0, 1.45],
+      [0, 1.85],
     );
   } else if (type === 'hyperbolic_paraboloid') {
     makeParamMesh(
       n,
       n,
-      (x, y) => ({ x, y, z: (x * x) / (a * a) - (y * y) / (b * b) }),
-      [-1.8, 1.8],
-      [-1.8, 1.8],
+      (x, y) => ({ x, y, z: (x * x) / a2 - (y * y) / b2 }),
+      (p) => ({ x: (-2 * p.x) / a2, y: (2 * p.y) / b2, z: 1 }),
+      [-2.0, 2.0],
+      [-2.0, 2.0],
     );
   } else {
     makeParamMesh(
       n,
-      Math.round(n * 0.6),
+      Math.round(n * 0.65),
       (u, z) => {
         const s = z / c;
         return { x: a * s * Math.cos(u), y: b * s * Math.sin(u), z };
       },
+      (p) => {
+        const nx = p.x / a2;
+        const ny = p.y / b2;
+        const nz = -p.z / c2;
+        return Math.hypot(nx, ny, nz) > 1e-6 ? { x: nx, y: ny, z: nz } : { x: 0, y: 0, z: 1 };
+      },
       [0, Math.PI * 2],
-      [-1.9, 1.9],
+      [-2.35, 2.35],
     );
   }
 

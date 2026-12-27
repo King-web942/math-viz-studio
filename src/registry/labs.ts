@@ -277,6 +277,33 @@ export const LAB_METADATA: readonly LabMetadata[] = [
     engine: '3d',
     phase: 6,
   },
+  {
+    id: 'least-squares-subspaces-3d',
+    title: '非齐次方程组、四大子空间与最小二乘投影',
+    category: '线性代数',
+    tags: ['最小二乘', '四大子空间', '正规方程', '仿射解集', '线性回归'],
+    summary: '严格区分定义域仿射解集与值域列空间正交投影，支持 3D 自由拖拽 b 尖端与 2D 散点线性回归等价联动。',
+    engine: '3d',
+    phase: 7,
+  },
+  {
+    id: 'gram-schmidt-qr-3d',
+    title: '施密特正交化与 QR 分解分步动画',
+    category: '线性代数',
+    tags: ['施密特', '正交化', 'QR分解', '标准正交基', 'Gram-Schmidt'],
+    summary: '保留原向量淡虚影逐步演绎正交投影、减法与单位球面归一化，并实时核验 QᵀQ = I 与 A = QR。',
+    engine: '3d',
+    phase: 7,
+  },
+  {
+    id: 'quadratic-form-axes-3d',
+    title: '二次型、正定性与正交化主轴变换',
+    category: '线性代数',
+    tags: ['二次型', '正定性', '惯性指数', '主轴变换', '雅可比特征值'],
+    summary: '联动 3D 热力曲面与 2D 等值线一键正交对角化，并提供 3 元雅可比特征值速查与半正定主子式陷阱警示。',
+    engine: '3d',
+    phase: 7,
+  },
 ];
 
 export const LABS: readonly LabDefinition[] = [
@@ -391,6 +418,18 @@ export const LABS: readonly LabDefinition[] = [
   {
     ...LAB_METADATA[27],
     component: lazy(() => import('../labs/GaussStokesLab')),
+  },
+  {
+    ...LAB_METADATA[28],
+    component: lazy(() => import('../labs/LeastSquaresSubspacesLab')),
+  },
+  {
+    ...LAB_METADATA[29],
+    component: lazy(() => import('../labs/GramSchmidtQrLab')),
+  },
+  {
+    ...LAB_METADATA[30],
+    component: lazy(() => import('../labs/QuadraticFormAxesLab')),
   },
 ];
 

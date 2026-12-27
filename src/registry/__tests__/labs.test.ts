@@ -57,12 +57,18 @@ const EXPECTED_PHASE6B_IDS = [
   'gauss-stokes-3d',
 ] as const;
 
+const EXPECTED_PHASE7A_IDS = [
+  'least-squares-subspaces-3d',
+  'gram-schmidt-qr-3d',
+  'quadratic-form-axes-3d',
+] as const;
+
 describe('lab registry', () => {
-  it('contains valid unique metadata for all 28 labs across Phase 1-6B', () => {
+  it('contains valid unique metadata for all 31 labs across Phase 1-7A', () => {
     const result = validateLabRegistry(LAB_METADATA);
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
-    expect(LAB_METADATA).toHaveLength(28);
+    expect(LAB_METADATA).toHaveLength(31);
 
     const ids = LAB_METADATA.map((lab) => lab.id);
     for (const id of [
@@ -73,6 +79,7 @@ describe('lab registry', () => {
       ...EXPECTED_PHASE5_IDS,
       ...EXPECTED_PHASE6A_IDS,
       ...EXPECTED_PHASE6B_IDS,
+      ...EXPECTED_PHASE7A_IDS,
     ]) {
       expect(ids).toContain(id);
     }
@@ -104,12 +111,23 @@ describe('lab registry', () => {
     expect(result.errors.length).toBeGreaterThanOrEqual(4);
   });
 
-  it('filters labs by keyword and category accurately across all 6 phases', () => {
-    expect(filterLabs(LAB_METADATA, '', '全部')).toHaveLength(28);
+  it('filters labs by keyword and category accurately across all 7 phases', () => {
+    expect(filterLabs(LAB_METADATA, '', '全部')).toHaveLength(31);
     expect(filterLabs(LAB_METADATA, '', '初高中基础')).toHaveLength(5);
     expect(filterLabs(LAB_METADATA, '', '平面几何')).toHaveLength(4);
     expect(filterLabs(LAB_METADATA, '', '大学微积分')).toHaveLength(15);
-    expect(filterLabs(LAB_METADATA, '', '线性代数')).toHaveLength(4);
+    expect(filterLabs(LAB_METADATA, '', '线性代数')).toHaveLength(7);
+
+    // Phase 7A keyword search
+    expect(filterLabs(LAB_METADATA, '最小二乘', '全部').map((l) => l.id)).toEqual([
+      'least-squares-subspaces-3d',
+    ]);
+    expect(filterLabs(LAB_METADATA, '施密特', '全部').map((l) => l.id)).toEqual([
+      'gram-schmidt-qr-3d',
+    ]);
+    expect(filterLabs(LAB_METADATA, '二次型', '全部').map((l) => l.id)).toEqual([
+      'quadratic-form-axes-3d',
+    ]);
 
     // Phase 6B keyword search
     expect(filterLabs(LAB_METADATA, '二次曲面', '全部').map((l) => l.id)).toEqual([
@@ -194,6 +212,7 @@ describe('lab registry', () => {
     ]);
     expect(filterLabs(LAB_METADATA, '特征值', '全部').map((l) => l.id)).toEqual([
       'eigen-power-iteration',
+      'quadratic-form-axes-3d',
     ]);
     expect(filterLabs(LAB_METADATA, '零空间', '全部').map((l) => l.id)).toEqual([
       'nullspace-linear-system',
@@ -210,7 +229,7 @@ describe('lab registry', () => {
       ['初高中基础', 5],
       ['平面几何', 4],
       ['大学微积分', 15],
-      ['线性代数', 4],
+      ['线性代数', 7],
     ]);
   });
 
