@@ -1314,6 +1314,7 @@ export default function TaylorFourierLab() {
               editMin={0}
               editMax={360}
               editDecimals={0}
+              onEditStart={() => setPlaying(false)}
               onCommitEdit={(deg) => {
                 setPlaying(false);
                 setTPhase(degToRad(deg));

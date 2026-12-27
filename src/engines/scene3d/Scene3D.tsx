@@ -195,6 +195,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
         dataUrl: cur.renderer.domElement.toDataURL('image/png'),
         width: cur.renderer.domElement.width,
         height: cur.renderer.domElement.height,
+        domElement: cur.renderer.domElement,
       };
     });
 
@@ -205,6 +206,7 @@ export const Scene3D = forwardRef<Scene3DHandle, Scene3DProps>(function Scene3D(
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(w, h);
+      renderer.render(scene, camera);
     });
     observer.observe(container);
 

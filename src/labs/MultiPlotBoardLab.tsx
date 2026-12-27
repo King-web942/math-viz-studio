@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
 import { GeometryToolbar } from '../components/GeometryToolbar';
 import { AutoParamSliders, FormulaInput, useAutoParams } from '../components/FormulaInput';
+import { NumericMathInput } from '../components/NumericMathInput';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { useSceneBridge } from '../context/SceneBridgeContext';
@@ -641,15 +642,12 @@ export default function MultiPlotBoardLab() {
                     <MathFormula latex={formatRadianBoundLatex(activeSlot.tMin)} className="text-[11px]" />
                   )}
                 </div>
-                <input
-                  type="number"
-                  step="0.5"
+                <NumericMathInput
                   value={activeSlot.tMin}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (Number.isFinite(v)) updateSlot(activeSlot.id, { tMin: v });
-                  }}
-                  className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-xs text-[var(--text-primary)]"
+                  max={activeSlot.tMax - 0.01}
+                  maxDecimals={3}
+                  ariaLabel={activeSlot.mode === 'polar' ? 'θ 下限' : 't 下限'}
+                  onCommit={(v) => updateSlot(activeSlot.id, { tMin: v })}
                 />
               </label>
               <label className="space-y-1 text-[var(--text-muted)]">
@@ -659,15 +657,12 @@ export default function MultiPlotBoardLab() {
                     <MathFormula latex={formatRadianBoundLatex(activeSlot.tMax)} className="text-[11px]" />
                   )}
                 </div>
-                <input
-                  type="number"
-                  step="0.5"
+                <NumericMathInput
                   value={activeSlot.tMax}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (Number.isFinite(v)) updateSlot(activeSlot.id, { tMax: v });
-                  }}
-                  className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-xs text-[var(--text-primary)]"
+                  min={activeSlot.tMin + 0.01}
+                  maxDecimals={3}
+                  ariaLabel={activeSlot.mode === 'polar' ? 'θ 上限' : 't 上限'}
+                  onCommit={(v) => updateSlot(activeSlot.id, { tMax: v })}
                 />
               </label>
             </div>

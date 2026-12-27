@@ -11,6 +11,8 @@ export interface DisposableObject {
   geometry?: { dispose: () => void };
   material?: DisposableMaterial | DisposableMaterial[];
   children?: DisposableObject[];
+  /** Optional resource disposer (e.g. THREE.InstancedMesh.dispose() for instance buffers). */
+  dispose?: () => void;
 }
 
 export interface DisposableControls {
@@ -87,6 +89,10 @@ export function disposeObject3D(root: DisposableObject): void {
       } else {
         disposeMaterial(node.material);
       }
+    }
+
+    if (typeof node.dispose === 'function') {
+      node.dispose();
     }
   }
 

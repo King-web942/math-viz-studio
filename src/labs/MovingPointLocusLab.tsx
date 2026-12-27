@@ -744,7 +744,7 @@ export default function MovingPointLocusLab() {
       controls={
         tab === 'drink_horse' ? (
           <>
-            <SliderControl id="dh-px" label="河岸动点横坐标" symbol={<span>x<sub>P</sub></span>} value={dhPx} min={-4.5} max={4.5} step={0.05} valueLabel={dhPx.toFixed(2)} accentColor="#e11d48" onChange={(v) => { setPlaying(false); setDhPx(v); }} />
+            <SliderControl id="dh-px" label="河岸动点横坐标" symbol={<span>x<sub>P</sub></span>} value={dhPx} min={-4.5} max={4.5} step={0.05} valueLabel={dhPx.toFixed(2)} accentColor="#e11d48" onEditStart={() => setPlaying(false)} onChange={(v) => { setPlaying(false); setDhPx(v); }} />
             <button type="button" onClick={() => { setPlaying(false); setDhPx(dhRes.optimalP.x); }} className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]">一键拉直定位最优点 P*</button>
           </>
         ) : tab === 'weighted' ? (
@@ -761,7 +761,7 @@ export default function MovingPointLocusLab() {
               </>
             ) : (
               <>
-                <SliderControl id="am-theta" label="圆上动点 P 极角" symbol="θ" value={amTheta} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(amTheta)} editValue={radToDeg(amTheta)} editMin={0} editMax={360} editDecimals={0} onCommitEdit={(deg) => { setPlaying(false); setAmTheta(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setAmTheta(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(amTheta, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setAmTheta(v); }} />
+                <SliderControl id="am-theta" label="圆上动点 P 极角" symbol="θ" value={amTheta} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(amTheta)} editValue={radToDeg(amTheta)} editMin={0} editMax={360} editDecimals={0} onEditStart={() => setPlaying(false)} onCommitEdit={(deg) => { setPlaying(false); setAmTheta(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setAmTheta(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(amTheta, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setAmTheta(v); }} />
                 <SliderControl id="am-bx" label="圆外点 B 横坐标" symbol={<span>x<sub>B</sub></span>} value={amB.x} min={1.2} max={4.8} step={0.1} valueLabel={amB.x.toFixed(1)} onChange={(v) => setAmB(pt(v, 0))} />
               </>
             )}
@@ -774,7 +774,7 @@ export default function MovingPointLocusLab() {
                 <button key={k} type="button" onClick={() => setApK(k)} className={`flex-1 rounded-lg border py-1 text-xs font-medium ${Math.abs(apK - k) < 0.01 ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]' : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]'}`}>k = {k}</button>
               ))}
             </div>
-            <SliderControl id="ap-theta" label="扫描参数角" symbol="θ" value={apTheta} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(apTheta)} editValue={radToDeg(apTheta)} editMin={0} editMax={360} editDecimals={0} onCommitEdit={(deg) => { setPlaying(false); setApTheta(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setApTheta(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(apTheta, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setApTheta(v); }} />
+            <SliderControl id="ap-theta" label="扫描参数角" symbol="θ" value={apTheta} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(apTheta)} editValue={radToDeg(apTheta)} editMin={0} editMax={360} editDecimals={0} onEditStart={() => setPlaying(false)} onCommitEdit={(deg) => { setPlaying(false); setApTheta(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setApTheta(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(apTheta, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setApTheta(v); }} />
             <div className="flex items-center justify-between text-xs">
               <label className="flex cursor-pointer items-center gap-1.5"><input type="checkbox" checked={apShowTrace} onChange={(e) => setApShowTrace(e.target.checked)} className="accent-[var(--accent)]" /> 轨迹留痕</label>
               <button type="button" onClick={() => setApTrace(createEmptyTrace())} className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"><Trash2 className="h-3 w-3" /> 清空</button>
@@ -783,7 +783,7 @@ export default function MovingPointLocusLab() {
         ) : tab === 'inscribed_arc' ? (
           <>
             <SliderControl id="ia-theta" label="定角 ∠APB" symbol="θ" value={iaTheta} min={Math.PI / 12} max={(150 * Math.PI) / 180} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(iaTheta)} editValue={radToDeg(iaTheta)} editMin={15} editMax={150} editDecimals={0} onCommitEdit={(deg) => setIaTheta(degToRad(deg))} onCommitPiRad={setIaTheta} valueExtra={<MathFormula latex={formatDegAndRadLatex(iaTheta, { degDecimals: 0 })} className="text-[11px]" />} onChange={setIaTheta} />
-            <SliderControl id="ia-pos" label="弧上动点 P 极角" symbol="φ" value={iaPPos} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(iaPPos)} editValue={radToDeg(iaPPos)} editMin={0} editMax={360} editDecimals={0} onCommitEdit={(deg) => { setPlaying(false); setIaPPos(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setIaPPos(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(iaPPos, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setIaPPos(v); }} />
+            <SliderControl id="ia-pos" label="弧上动点 P 极角" symbol="φ" value={iaPPos} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(iaPPos)} editValue={radToDeg(iaPPos)} editMin={0} editMax={360} editDecimals={0} onEditStart={() => setPlaying(false)} onCommitEdit={(deg) => { setPlaying(false); setIaPPos(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setIaPPos(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(iaPPos, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setIaPPos(v); }} />
           </>
         ) : tab === 'guadou' ? (
           <>
@@ -793,7 +793,7 @@ export default function MovingPointLocusLab() {
             </div>
             <SliderControl id="gd-alpha" label="旋转角" symbol="α" value={gdAlpha} min={-Math.PI} max={Math.PI} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(gdAlpha)} editValue={radToDeg(gdAlpha)} editMin={-180} editMax={180} editDecimals={0} onCommitEdit={(deg) => setGdAlpha(degToRad(deg))} onCommitPiRad={setGdAlpha} valueExtra={<MathFormula latex={formatDegAndRadLatex(gdAlpha, { degDecimals: 0 })} className="text-[11px]" />} onChange={setGdAlpha} />
             <SliderControl id="gd-scale" label="位似缩放比" symbol="k" value={gdScale} min={0.5} max={2.0} step={0.05} valueLabel={gdScale.toFixed(2)} accentColor="#e11d48" onChange={setGdScale} />
-            <SliderControl id="gd-param" label="主动点进度" symbol="θ" value={gdParam} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(gdParam)} editValue={radToDeg(gdParam)} editMin={0} editMax={360} editDecimals={0} onCommitEdit={(deg) => { setPlaying(false); setGdParam(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setGdParam(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(gdParam, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setGdParam(v); }} />
+            <SliderControl id="gd-param" label="主动点进度" symbol="θ" value={gdParam} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(gdParam)} editValue={radToDeg(gdParam)} editMin={0} editMax={360} editDecimals={0} onEditStart={() => setPlaying(false)} onCommitEdit={(deg) => { setPlaying(false); setGdParam(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setGdParam(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(gdParam, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setGdParam(v); }} />
             <div className="flex items-center justify-between text-xs">
               <label className="flex cursor-pointer items-center gap-1.5"><input type="checkbox" checked={gdShowTrace} onChange={(e) => setGdShowTrace(e.target.checked)} className="accent-[var(--accent)]" /> 双轨迹留痕</label>
               <button type="button" onClick={() => setGdTrace(createEmptyTrace())} className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"><Trash2 className="h-3 w-3" /> 清空</button>
@@ -808,7 +808,7 @@ export default function MovingPointLocusLab() {
                 </button>
               ))}
             </div>
-            <SliderControl id="poly-t" label="动点进度" symbol="t" value={polyT} min={0} max={1} step={0.01} valueLabel={`${(polyT * 100).toFixed(0)}%`} onChange={(v) => { setPlaying(false); setPolyT(v); }} />
+            <SliderControl id="poly-t" label="动点进度" symbol="t" value={polyT} min={0} max={1} step={0.01} valueLabel={`${(polyT * 100).toFixed(0)}%`} onEditStart={() => setPlaying(false)} onChange={(v) => { setPlaying(false); setPolyT(v); }} />
           </>
         ) : (
           <>
@@ -817,7 +817,7 @@ export default function MovingPointLocusLab() {
               <span>圆上动点最值模式（P 沿圆滑动）</span>
             </label>
             {polCircleMode && (
-              <SliderControl id="pol-cang" label="圆上动点极角" symbol="θ" value={polCircleAngle} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(polCircleAngle)} editValue={radToDeg(polCircleAngle)} editMin={0} editMax={360} editDecimals={0} onCommitEdit={(deg) => { setPlaying(false); setPolCircleAngle(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setPolCircleAngle(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(polCircleAngle, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setPolCircleAngle(v); }} />
+              <SliderControl id="pol-cang" label="圆上动点极角" symbol="θ" value={polCircleAngle} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(polCircleAngle)} editValue={radToDeg(polCircleAngle)} editMin={0} editMax={360} editDecimals={0} onEditStart={() => setPlaying(false)} onCommitEdit={(deg) => { setPlaying(false); setPolCircleAngle(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setPolCircleAngle(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(polCircleAngle, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setPolCircleAngle(v); }} />
             )}
           </>
         )

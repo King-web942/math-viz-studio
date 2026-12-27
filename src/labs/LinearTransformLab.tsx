@@ -4,6 +4,7 @@ import { Pause, Play, RotateCcw } from 'lucide-react';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { NumericMathInput } from '../components/NumericMathInput';
 import { useTheme } from '../context/ThemeContext';
 import { Canvas2D } from '../engines/canvas2d/Canvas2D';
 import { getWorldBounds, type Viewport2D } from '../engines/canvas2d/coordinate';
@@ -41,10 +42,6 @@ const DEFAULT_VIEWPORT_2D: Viewport2D = {
   scaleY: 68,
 };
 
-function matrixToDraft(m: ReadonlyArray<ReadonlyArray<number>>): string[][] {
-  return m.map((row) => row.map((v) => String(Object.is(v, -0) ? 0 : v)));
-}
-
 function cloneMatrix2(m: Matrix2): Matrix2 {
   return [
     [m[0][0], m[0][1]],
@@ -58,15 +55,6 @@ function cloneMatrix3(m: Matrix3): Matrix3 {
     [m[1][0], m[1][1], m[1][2]],
     [m[2][0], m[2][1], m[2][2]],
   ];
-}
-
-function isCommitCandidate(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (trimmed === '' || trimmed === '-' || trimmed === '+' || trimmed === '.' || trimmed === '-.') {
-    return false;
-  }
-  const n = Number(trimmed);
-  return Number.isFinite(n);
 }
 
 function toThree(x: number, y: number, z: number): THREE.Vector3 {
@@ -288,14 +276,8 @@ export default function LinearTransformLab() {
   const [matrix2, setMatrix2] = useState<Matrix2>(() =>
     cloneMatrix2(TRANSFORM_PRESETS_2D[0].matrix),
   );
-  const [draft2, setDraft2] = useState<string[][]>(() =>
-    matrixToDraft(TRANSFORM_PRESETS_2D[0].matrix),
-  );
   const [matrix3, setMatrix3] = useState<Matrix3>(() =>
     cloneMatrix3(TRANSFORM_PRESETS_3D[0].matrix),
-  );
-  const [draft3, setDraft3] = useState<string[][]>(() =>
-    matrixToDraft(TRANSFORM_PRESETS_3D[0].matrix),
   );
   const [t, setT] = useState<number>(1);
   const [playing, setPlaying] = useState<boolean>(false);
@@ -373,67 +355,26 @@ export default function LinearTransformLab() {
     setPlaying(false);
     setT(1);
     if (mode === '2d') {
-      const m = cloneMatrix2(TRANSFORM_PRESETS_2D[0].matrix);
-      setMatrix2(m);
-      setDraft2(matrixToDraft(m));
+      setMatrix2(cloneMatrix2(TRANSFORM_PRESETS_2D[0].matrix));
     } else {
-      const m = cloneMatrix3(TRANSFORM_PRESETS_3D[0].matrix);
-      setMatrix3(m);
-      setDraft3(matrixToDraft(m));
+      setMatrix3(cloneMatrix3(TRANSFORM_PRESETS_3D[0].matrix));
     }
   }, [mode]);
 
-  const handleCellChange = (r: number, c: number, raw: string) => {
+  const handleCellCommit = (r: number, c: number, val: number) => {
+    const clean = Object.is(val, -0) ? 0 : val;
     if (mode === '2d') {
-      setDraft2((prev) =>
-        prev.map((row, ri) => row.map((cell, ci) => (ri === r && ci === c ? raw : cell))),
-      );
-      if (isCommitCandidate(raw)) {
-        const val = Number(raw.trim());
-        setMatrix2((prev) => {
-          const next = cloneMatrix2(prev);
-          next[r][c] = Object.is(val, -0) ? 0 : val;
-          return next;
-        });
-      }
+      setMatrix2((prev) => {
+        const next = cloneMatrix2(prev);
+        next[r][c] = clean;
+        return next;
+      });
     } else {
-      setDraft3((prev) =>
-        prev.map((row, ri) => row.map((cell, ci) => (ri === r && ci === c ? raw : cell))),
-      );
-      if (isCommitCandidate(raw)) {
-        const val = Number(raw.trim());
-        setMatrix3((prev) => {
-          const next = cloneMatrix3(prev);
-          next[r][c] = Object.is(val, -0) ? 0 : val;
-          return next;
-        });
-      }
-    }
-  };
-
-  const handleCellBlur = (r: number, c: number) => {
-    if (mode === '2d') {
-      setDraft2((prev) =>
-        prev.map((row, ri) =>
-          row.map((cell, ci) => {
-            if (ri !== r || ci !== c) return cell;
-            if (!isCommitCandidate(cell)) return String(matrix2[r][c]);
-            const v = Number(cell.trim());
-            return String(Object.is(v, -0) ? 0 : v);
-          }),
-        ),
-      );
-    } else {
-      setDraft3((prev) =>
-        prev.map((row, ri) =>
-          row.map((cell, ci) => {
-            if (ri !== r || ci !== c) return cell;
-            if (!isCommitCandidate(cell)) return String(matrix3[r][c]);
-            const v = Number(cell.trim());
-            return String(Object.is(v, -0) ? 0 : v);
-          }),
-        ),
-      );
+      setMatrix3((prev) => {
+        const next = cloneMatrix3(prev);
+        next[r][c] = clean;
+        return next;
+      });
     }
   };
 
@@ -744,10 +685,8 @@ export default function LinearTransformLab() {
                   setT(1);
                   if (mode === '2d') {
                     setMatrix2(cloneMatrix2(IDENTITY_2));
-                    setDraft2(matrixToDraft(IDENTITY_2));
                   } else {
                     setMatrix3(cloneMatrix3(IDENTITY_3));
-                    setDraft3(matrixToDraft(IDENTITY_3));
                   }
                 }}
                 className="text-[11px] font-medium text-[var(--accent-text)] hover:underline"
@@ -758,17 +697,16 @@ export default function LinearTransformLab() {
             <div
               className={`grid gap-1.5 ${mode === '2d' ? 'grid-cols-2' : 'grid-cols-3'}`}
             >
-              {(mode === '2d' ? draft2 : draft3).map((row, r) =>
+              {(mode === '2d' ? matrix2 : matrix3).map((row, r) =>
                 row.map((val, c) => (
-                  <input
+                  <NumericMathInput
                     key={`${mode}-${r}-${c}`}
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={`矩阵第 ${r + 1} 行第 ${c + 1} 列`}
                     value={val}
-                    onChange={(e) => handleCellChange(r, c, e.target.value)}
-                    onBlur={() => handleCellBlur(r, c)}
-                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5 text-center font-mono text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--accent)] focus:outline-none"
+                    maxDecimals={3}
+                    compact
+                    ariaLabel={`矩阵第 ${r + 1} 行第 ${c + 1} 列`}
+                    onCommit={(nextVal) => handleCellCommit(r, c, nextVal)}
+                    inputClassName="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5 text-center font-mono text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
                   />
                 )),
               )}
@@ -787,7 +725,6 @@ export default function LinearTransformLab() {
                       onClick={() => {
                         setPlaying(false);
                         setMatrix2(cloneMatrix2(preset.matrix));
-                        setDraft2(matrixToDraft(preset.matrix));
                         setT(1);
                       }}
                       className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)]/40 hover:bg-[var(--accent-soft)] hover:text-[var(--accent-text)]"
@@ -803,7 +740,6 @@ export default function LinearTransformLab() {
                       onClick={() => {
                         setPlaying(false);
                         setMatrix3(cloneMatrix3(preset.matrix));
-                        setDraft3(matrixToDraft(preset.matrix));
                         setT(1);
                       }}
                       className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)]/40 hover:bg-[var(--accent-soft)] hover:text-[var(--accent-text)]"
@@ -826,6 +762,7 @@ export default function LinearTransformLab() {
             accentColor="#2563eb"
             minLabel="0 (I)"
             maxLabel="1 (A)"
+            onEditStart={() => setPlaying(false)}
             onChange={(v) => {
               setPlaying(false);
               setT(v);

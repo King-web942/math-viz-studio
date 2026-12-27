@@ -3,6 +3,7 @@ import { Keyboard, Pause, Play, Settings2 } from 'lucide-react';
 import { MathFormula } from './MathFormula';
 import { MathKeypad, type KeypadAction } from './MathKeypad';
 import { EditableNumericBadge } from './SliderControl';
+import { NumericMathInput } from './NumericMathInput';
 
 export interface AutoParamConfig {
   value: number;
@@ -274,42 +275,40 @@ export function AutoParamSliders({ controller }: AutoParamSlidersProps) {
               <div className="grid grid-cols-3 gap-1.5 pt-1 text-[10px]">
                 <label className="space-y-0.5 text-[var(--text-muted)]">
                   <span>下限</span>
-                  <input
-                    type="number"
+                  <NumericMathInput
                     value={cfg.min}
-                    step="0.5"
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      if (Number.isFinite(val)) controller.setBounds(name, { min: val });
-                    }}
-                    className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-primary)]"
+                    max={cfg.max - 0.01}
+                    maxDecimals={2}
+                    compact
+                    ariaLabel={`参数 ${name} 下限`}
+                    onCommit={(val) => controller.setBounds(name, { min: val })}
+                    inputClassName="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-primary)] tabular-nums focus:border-[var(--accent)] focus:outline-none"
                   />
                 </label>
                 <label className="space-y-0.5 text-[var(--text-muted)]">
                   <span>上限</span>
-                  <input
-                    type="number"
+                  <NumericMathInput
                     value={cfg.max}
-                    step="0.5"
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      if (Number.isFinite(val)) controller.setBounds(name, { max: val });
-                    }}
-                    className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-primary)]"
+                    min={cfg.min + 0.01}
+                    maxDecimals={2}
+                    compact
+                    ariaLabel={`参数 ${name} 上限`}
+                    onCommit={(val) => controller.setBounds(name, { max: val })}
+                    inputClassName="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-primary)] tabular-nums focus:border-[var(--accent)] focus:outline-none"
                   />
                 </label>
                 <label className="space-y-0.5 text-[var(--text-muted)]">
                   <span>步长</span>
-                  <input
-                    type="number"
+                  <NumericMathInput
                     value={cfg.step}
-                    min="0.01"
-                    step="0.05"
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      if (Number.isFinite(val) && val > 0) controller.setBounds(name, { step: val });
+                    min={0.01}
+                    maxDecimals={3}
+                    compact
+                    ariaLabel={`参数 ${name} 步长`}
+                    onCommit={(val) => {
+                      if (val > 0) controller.setBounds(name, { step: val });
                     }}
-                    className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-primary)]"
+                    inputClassName="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-primary)] tabular-nums focus:border-[var(--accent)] focus:outline-none"
                   />
                 </label>
               </div>

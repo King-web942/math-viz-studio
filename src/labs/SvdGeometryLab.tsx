@@ -3,6 +3,7 @@ import { Pause, Play, RotateCcw } from 'lucide-react';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { NumericMathInput } from '../components/NumericMathInput';
 import { useTheme } from '../context/ThemeContext';
 import { Canvas2D } from '../engines/canvas2d/Canvas2D';
 import type { Viewport2D } from '../engines/canvas2d/coordinate';
@@ -27,23 +28,11 @@ const DEFAULT_VIEWPORT: Viewport2D = {
   scaleY: 78,
 };
 
-function matrixToDraft(m: Matrix2): string[][] {
-  return m.map((row) => row.map((v) => String(Object.is(v, -0) ? 0 : v)));
-}
-
 function cloneMatrix2(m: Matrix2): Matrix2 {
   return [
     [m[0][0], m[0][1]],
     [m[1][0], m[1][1]],
   ];
-}
-
-function isCommitCandidate(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (trimmed === '' || trimmed === '-' || trimmed === '+' || trimmed === '.' || trimmed === '-.') {
-    return false;
-  }
-  return Number.isFinite(Number(trimmed));
 }
 
 function drawSafeVector(
@@ -70,9 +59,6 @@ export default function SvdGeometryLab() {
   const { isDark } = useTheme();
   const [matrix, setMatrix] = useState<Matrix2>(() =>
     cloneMatrix2(SVD_PRESETS[0].matrix),
-  );
-  const [draft, setDraft] = useState<string[][]>(() =>
-    matrixToDraft(SVD_PRESETS[0].matrix),
   );
   const [progress, setProgress] = useState<number>(3);
   const [playing, setPlaying] = useState<boolean>(false);
@@ -126,34 +112,14 @@ export default function SvdGeometryLab() {
     setRank1Only(false);
     const p = SVD_PRESETS[0];
     setMatrix(cloneMatrix2(p.matrix));
-    setDraft(matrixToDraft(p.matrix));
   }, []);
 
-  const handleCellChange = (r: number, c: number, raw: string) => {
-    setDraft((prev) =>
-      prev.map((row, ri) => row.map((cell, ci) => (ri === r && ci === c ? raw : cell))),
-    );
-    if (isCommitCandidate(raw)) {
-      const val = Number(raw.trim());
-      setMatrix((prev) => {
-        const next = cloneMatrix2(prev);
-        next[r][c] = Object.is(val, -0) ? 0 : val;
-        return next;
-      });
-    }
-  };
-
-  const handleCellBlur = (r: number, c: number) => {
-    setDraft((prev) =>
-      prev.map((row, ri) =>
-        row.map((cell, ci) => {
-          if (ri !== r || ci !== c) return cell;
-          if (!isCommitCandidate(cell)) return String(matrix[r][c]);
-          const val = Number(cell.trim());
-          return String(Object.is(val, -0) ? 0 : val);
-        }),
-      ),
-    );
+  const handleCellCommit = (r: number, c: number, val: number) => {
+    setMatrix((prev) => {
+      const next = cloneMatrix2(prev);
+      next[r][c] = Object.is(val, -0) ? 0 : val;
+      return next;
+    });
   };
 
   const onDraw = useCallback(
@@ -356,17 +322,16 @@ export default function SvdGeometryLab() {
           <div className="space-y-1.5">
             <div className="text-[11px] font-medium text-[var(--text-muted)]">目标矩阵 A (2×2)</div>
             <div className="grid grid-cols-2 gap-1.5">
-              {draft.map((row, r) =>
+              {matrix.map((row, r) =>
                 row.map((val, c) => (
-                  <input
+                  <NumericMathInput
                     key={`svd-${r}-${c}`}
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={`矩阵第 ${r + 1} 行第 ${c + 1} 列`}
                     value={val}
-                    onChange={(e) => handleCellChange(r, c, e.target.value)}
-                    onBlur={() => handleCellBlur(r, c)}
-                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5 text-center font-mono text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--accent)] focus:outline-none"
+                    maxDecimals={3}
+                    compact
+                    ariaLabel={`矩阵第 ${r + 1} 行第 ${c + 1} 列`}
+                    onCommit={(nextVal) => handleCellCommit(r, c, nextVal)}
+                    inputClassName="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5 text-center font-mono text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
                   />
                 )),
               )}
@@ -384,7 +349,6 @@ export default function SvdGeometryLab() {
                   onClick={() => {
                     setPlaying(false);
                     setMatrix(cloneMatrix2(preset.matrix));
-                    setDraft(matrixToDraft(preset.matrix));
                     setProgress(3);
                   }}
                   className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)]/40 hover:bg-[var(--accent-soft)] hover:text-[var(--accent-text)]"
@@ -439,6 +403,7 @@ export default function SvdGeometryLab() {
             accentColor="#2563eb"
             minLabel="0 (I)"
             maxLabel="3 (UΣVᵀ)"
+            onEditStart={() => setPlaying(false)}
             onChange={(v) => {
               setPlaying(false);
               setProgress(v);

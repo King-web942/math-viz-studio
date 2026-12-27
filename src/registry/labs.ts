@@ -241,6 +241,42 @@ export const LAB_METADATA: readonly LabMetadata[] = [
     engine: '2d',
     phase: 6,
   },
+  {
+    id: 'space-geometry-quadrics-3d',
+    title: '空间解析几何、二次曲面与向量运算',
+    category: '大学微积分',
+    tags: ['二次曲面', '截痕法', '线面角', '二面角', '异面直线', '混合积'],
+    summary: '采用右手 Z 轴朝上坐标系，联动展示六大二次曲面三正交截痕与 2D 小窗、线面/二面/公垂线及点叉混合积。',
+    engine: '3d',
+    phase: 6,
+  },
+  {
+    id: 'multiple-integrals-3d',
+    title: '二重与三重积分：换序与柱球面剖切',
+    category: '大学微积分',
+    tags: ['二重积分', '三重积分', '极坐标', '柱坐标', '球坐标'],
+    summary: '左侧 2D 区域换序与极坐标扇形微元同步联动右侧 3D 切片，并演示冰激凌蛋筒等组合体的四类重积分剖切。',
+    engine: '3d',
+    phase: 6,
+  },
+  {
+    id: 'lagrange-multipliers-3d',
+    title: '多元条件极值与拉格朗日乘数法',
+    category: '大学微积分',
+    tags: ['条件极值', '拉格朗日乘数法', '等高线', '约束优化', '梯度共线'],
+    summary: '基于 Marching Squares 分枝提取自定义约束交线，双视图联动演示等高线相切与梯度共线条件。',
+    engine: '3d',
+    phase: 6,
+  },
+  {
+    id: 'gauss-stokes-3d',
+    title: '3D 曲面积分、高斯公式与斯托克斯公式',
+    category: '大学微积分',
+    tags: ['曲面积分', '高斯公式', '散度', '斯托克斯公式', '旋度'],
+    summary: '用 InstancedMesh 流线粒子直观呈现散度源汇外通量，并通过连续形变曲面验证斯托克斯旋度通量守恒。',
+    engine: '3d',
+    phase: 6,
+  },
 ];
 
 export const LABS: readonly LabDefinition[] = [
@@ -339,6 +375,22 @@ export const LABS: readonly LabDefinition[] = [
   {
     ...LAB_METADATA[23],
     component: lazy(() => import('../labs/VectorFieldGreenLab')),
+  },
+  {
+    ...LAB_METADATA[24],
+    component: lazy(() => import('../labs/SpaceGeometryQuadricsLab')),
+  },
+  {
+    ...LAB_METADATA[25],
+    component: lazy(() => import('../labs/MultipleIntegralsLab')),
+  },
+  {
+    ...LAB_METADATA[26],
+    component: lazy(() => import('../labs/LagrangeMultipliersLab')),
+  },
+  {
+    ...LAB_METADATA[27],
+    component: lazy(() => import('../labs/GaussStokesLab')),
   },
 ];
 

@@ -50,12 +50,19 @@ const EXPECTED_PHASE6A_IDS = [
   'vector-field-green-2d',
 ] as const;
 
+const EXPECTED_PHASE6B_IDS = [
+  'space-geometry-quadrics-3d',
+  'multiple-integrals-3d',
+  'lagrange-multipliers-3d',
+  'gauss-stokes-3d',
+] as const;
+
 describe('lab registry', () => {
-  it('contains valid unique metadata for all 24 labs across Phase 1-6A', () => {
+  it('contains valid unique metadata for all 28 labs across Phase 1-6B', () => {
     const result = validateLabRegistry(LAB_METADATA);
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
-    expect(LAB_METADATA).toHaveLength(24);
+    expect(LAB_METADATA).toHaveLength(28);
 
     const ids = LAB_METADATA.map((lab) => lab.id);
     for (const id of [
@@ -65,6 +72,7 @@ describe('lab registry', () => {
       ...EXPECTED_PHASE4_IDS,
       ...EXPECTED_PHASE5_IDS,
       ...EXPECTED_PHASE6A_IDS,
+      ...EXPECTED_PHASE6B_IDS,
     ]) {
       expect(ids).toContain(id);
     }
@@ -97,11 +105,25 @@ describe('lab registry', () => {
   });
 
   it('filters labs by keyword and category accurately across all 6 phases', () => {
-    expect(filterLabs(LAB_METADATA, '', '全部')).toHaveLength(24);
+    expect(filterLabs(LAB_METADATA, '', '全部')).toHaveLength(28);
     expect(filterLabs(LAB_METADATA, '', '初高中基础')).toHaveLength(5);
     expect(filterLabs(LAB_METADATA, '', '平面几何')).toHaveLength(4);
-    expect(filterLabs(LAB_METADATA, '', '大学微积分')).toHaveLength(11);
+    expect(filterLabs(LAB_METADATA, '', '大学微积分')).toHaveLength(15);
     expect(filterLabs(LAB_METADATA, '', '线性代数')).toHaveLength(4);
+
+    // Phase 6B keyword search
+    expect(filterLabs(LAB_METADATA, '二次曲面', '全部').map((l) => l.id)).toEqual([
+      'space-geometry-quadrics-3d',
+    ]);
+    expect(filterLabs(LAB_METADATA, '三重积分', '全部').map((l) => l.id)).toEqual([
+      'multiple-integrals-3d',
+    ]);
+    expect(filterLabs(LAB_METADATA, '拉格朗日乘数法', '全部').map((l) => l.id)).toEqual([
+      'lagrange-multipliers-3d',
+    ]);
+    expect(filterLabs(LAB_METADATA, '斯托克斯公式', '全部').map((l) => l.id)).toEqual([
+      'gauss-stokes-3d',
+    ]);
 
     // Phase 6A keyword search
     expect(filterLabs(LAB_METADATA, '中值定理', '全部').map((l) => l.id)).toEqual([
@@ -163,6 +185,7 @@ describe('lab registry', () => {
     ]);
     expect(filterLabs(LAB_METADATA, '梯度', '全部').map((l) => l.id)).toEqual([
       'multivariate-surface-3d',
+      'lagrange-multipliers-3d',
     ]);
 
     // Phase 3 keyword search
@@ -186,7 +209,7 @@ describe('lab registry', () => {
     expect(groups.map((g) => [g.category, g.items.length])).toEqual([
       ['初高中基础', 5],
       ['平面几何', 4],
-      ['大学微积分', 11],
+      ['大学微积分', 15],
       ['线性代数', 4],
     ]);
   });

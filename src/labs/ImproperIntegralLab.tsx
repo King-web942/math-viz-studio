@@ -1053,6 +1053,17 @@ export default function ImproperIntegralLab() {
               max={Math.max(0, slices.length - 1)}
               step={1}
               valueLabel={`#${clampedSliceIdx + 1}`}
+              editValue={clampedSliceIdx + 1}
+              editMin={1}
+              editMax={Math.max(1, slices.length)}
+              editDecimals={0}
+              keypadMode="basic"
+              onEditStart={() => setSubPlaying(false)}
+              onCommitEdit={(val) => {
+                setSubPlaying(false);
+                setActiveSliceIdx(Math.max(0, Math.min(slices.length - 1, Math.round(val) - 1)));
+              }}
+              formatPreview={(v) => `第 #${v} 条微元`}
               accentColor="#d97706"
               onChange={(val) => {
                 setSubPlaying(false);

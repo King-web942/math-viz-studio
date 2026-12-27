@@ -555,7 +555,7 @@ export default function VectorFieldGreenLab() {
                   </button>
                 </div>
               )}
-              <SliderControl id="vf-gn" label="网格细分数" symbol="n" value={gridN} min={1} max={10} step={1} valueLabel={`${gridN}×${gridN}`} onChange={setGridN} />
+              <SliderControl id="vf-gn" label="网格细分数" symbol="n" value={gridN} min={1} max={10} step={1} valueLabel={`${gridN}×${gridN}`} keypadMode="basic" formatPreview={(v) => `n = ${v} (${v}×${v} 网格)`} onChange={setGridN} />
               <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
                 <input
                   type="checkbox"

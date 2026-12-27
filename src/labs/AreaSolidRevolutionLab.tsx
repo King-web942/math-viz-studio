@@ -5,6 +5,7 @@ import { AutoParamSliders, FormulaInput, useAutoParams } from '../components/For
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { NumericMathInput } from '../components/NumericMathInput';
 import { useSceneBridge } from '../context/SceneBridgeContext';
 import { useTheme } from '../context/ThemeContext';
 import { useInteractiveQuality } from '../hooks/useQualityThrottle';
@@ -1581,18 +1582,15 @@ export default function AreaSolidRevolutionLab() {
                   <span>θ 起点</span>
                   <MathFormula latex={formatRadianBoundLatex(polStart)} className="text-[11px]" />
                 </div>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={Number(polStart.toFixed(3))}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (Number.isFinite(v)) {
-                      setPolStart(v);
-                      setPolSweep((prev) => Math.max(v, Math.min(polEnd, prev)));
-                    }
+                <NumericMathInput
+                  value={polStart}
+                  max={polEnd - 0.01}
+                  maxDecimals={3}
+                  ariaLabel="极坐标 θ 起点"
+                  onCommit={(v) => {
+                    setPolStart(v);
+                    setPolSweep((prev) => Math.max(v, Math.min(polEnd, prev)));
                   }}
-                  className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-xs text-[var(--text-primary)]"
                 />
               </label>
               <label className="space-y-1 text-[var(--text-muted)]">
@@ -1600,18 +1598,17 @@ export default function AreaSolidRevolutionLab() {
                   <span>θ 终点</span>
                   <MathFormula latex={formatRadianBoundLatex(polEnd)} className="text-[11px]" />
                 </div>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={Number(polEnd.toFixed(3))}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (Number.isFinite(v) && v > polStart) {
+                <NumericMathInput
+                  value={polEnd}
+                  min={polStart + 0.01}
+                  maxDecimals={3}
+                  ariaLabel="极坐标 θ 终点"
+                  onCommit={(v) => {
+                    if (v > polStart) {
                       setPolEnd(v);
                       setPolSweep((prev) => Math.max(polStart, Math.min(v, prev)));
                     }
                   }}
-                  className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-xs text-[var(--text-primary)]"
                 />
               </label>
             </div>
@@ -1629,6 +1626,7 @@ export default function AreaSolidRevolutionLab() {
               editMin={radToDeg(polStart)}
               editMax={radToDeg(polEnd)}
               editDecimals={0}
+              onEditStart={() => setPolPlaying(false)}
               onCommitEdit={(deg) => {
                 setPolPlaying(false);
                 setPolSweep(degToRad(deg));
@@ -1659,8 +1657,26 @@ export default function AreaSolidRevolutionLab() {
             <FormulaInput id="par-x" label="x(t)" value={pxExpr} onChange={setPxExpr} latexPreview={pPx.ok ? pPx.expr.latex : null} error={pPx.ok ? null : pPx.error} activeVariables={['t']} />
             <FormulaInput id="par-y" label="y(t)" value={pyExpr} onChange={setPyExpr} latexPreview={pPy.ok ? pPy.expr.latex : null} error={pPy.ok ? null : pPy.error} activeVariables={['t']} />
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <label className="space-y-0.5 text-[var(--text-muted)]"><span>t 起点</span><input type="number" step="0.2" value={parStart} onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) setParStart(v); }} className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-mono" /></label>
-              <label className="space-y-0.5 text-[var(--text-muted)]"><span>t 终点</span><input type="number" step="0.2" value={parEnd} onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) setParEnd(v); }} className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-mono" /></label>
+              <label className="space-y-0.5 text-[var(--text-muted)]">
+                <span>t 起点</span>
+                <NumericMathInput
+                  value={parStart}
+                  max={parEnd - 0.01}
+                  maxDecimals={3}
+                  ariaLabel="参数 t 起点"
+                  onCommit={(v) => setParStart(v)}
+                />
+              </label>
+              <label className="space-y-0.5 text-[var(--text-muted)]">
+                <span>t 终点</span>
+                <NumericMathInput
+                  value={parEnd}
+                  min={parStart + 0.01}
+                  maxDecimals={3}
+                  ariaLabel="参数 t 终点"
+                  onCommit={(v) => setParEnd(v)}
+                />
+              </label>
             </div>
           </>
         ) : (
@@ -1735,6 +1751,7 @@ export default function AreaSolidRevolutionLab() {
               editMin={0}
               editMax={360}
               editDecimals={0}
+              onEditStart={() => setRevPlaying(false)}
               onCommitEdit={(deg) => {
                 setRevPlaying(false);
                 triggerInteraction();

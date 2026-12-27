@@ -862,6 +862,7 @@ export default function ComplexEulerLab() {
               editMin={15}
               editMax={720}
               editDecimals={0}
+              onEditStart={() => setPlaying(false)}
               onCommitEdit={(deg) => {
                 setPlaying(false);
                 setTheta(degToRad(deg));

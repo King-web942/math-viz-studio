@@ -827,6 +827,7 @@ export default function TrigUnitCircleLab() {
             editMin={0}
             editMax={720}
             editDecimals={0}
+            onEditStart={() => setPlaying(false)}
             onCommitEdit={(deg) => {
               setPlaying(false);
               setTheta(degToRad(deg));

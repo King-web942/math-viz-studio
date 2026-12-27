@@ -812,7 +812,7 @@ export default function OdeSlopePhaseLab() {
             <SliderControl id="ode-k" label="刚度系数" symbol="k" value={stiffness} min={0.5} max={9} step={0.1} valueLabel={stiffness.toFixed(1)} accentColor="#059669" onChange={setStiffness} />
             <SliderControl id="ode-y0" label="初始位移" symbol="y₀" value={y0} min={-3} max={3} step={0.1} valueLabel={y0.toFixed(1)} onChange={setY0} />
             <SliderControl id="ode-v0" label="初始速度" symbol="y′₀" value={v0} min={-4} max={4} step={0.1} valueLabel={v0.toFixed(1)} onChange={setV0} />
-            <SliderControl id="ode-t" label="同步时刻" symbol="t" value={animT} min={0} max={tMax} step={0.05} valueLabel={`${animT.toFixed(2)}s`} onChange={(v) => { setPlaying(false); setAnimT(v); }} />
+            <SliderControl id="ode-t" label="同步时刻" symbol="t" value={animT} min={0} max={tMax} step={0.05} valueLabel={`${animT.toFixed(2)}s`} onEditStart={() => setPlaying(false)} onChange={(v) => { setPlaying(false); setAnimT(v); }} />
           </>
         )
       }

@@ -4,7 +4,12 @@
  * - Multi-canvas 2D views align strictly to devicePixelRatio and DOM coordinates to avoid clipping or black output.
  */
 
-export type WebGLCaptureFn = () => { dataUrl: string; width: number; height: number } | null;
+export type WebGLCaptureFn = () => {
+  dataUrl: string;
+  width: number;
+  height: number;
+  domElement?: HTMLCanvasElement;
+} | null;
 
 const activeWebGLCapturers = new Set<WebGLCaptureFn>();
 
@@ -45,34 +50,76 @@ export async function captureStageAsPngDataUrl(
 ): Promise<{ dataUrl: string; width: number; height: number }> {
   const bg = isDark ? '#0b1220' : '#ffffff';
 
-  // Priority 1: if a live Scene3D WebGL canvas is mounted, capture it synchronously on a fresh frame
-  if (activeWebGLCapturers.size > 0) {
-    const lastCapture = Array.from(activeWebGLCapturers)[activeWebGLCapturers.size - 1];
-    const grabbed = lastCapture();
-    if (grabbed && grabbed.dataUrl.startsWith('data:image/png')) {
-      const img = await loadImage(grabbed.dataUrl);
-      const out = document.createElement('canvas');
-      out.width = Math.max(1, grabbed.width);
-      out.height = Math.max(1, grabbed.height);
-      const ctx = out.getContext('2d');
-      if (!ctx) throw new Error('无法创建导出画布上下文');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, out.width, out.height);
-      ctx.drawImage(img, 0, 0, out.width, out.height);
-      return { dataUrl: out.toDataURL('image/png'), width: out.width, height: out.height };
+  if (!containerEl) {
+    // Fallback when container isn't provided: return freshest single WebGL capture
+    if (activeWebGLCapturers.size > 0) {
+      const lastCapture = Array.from(activeWebGLCapturers)[activeWebGLCapturers.size - 1];
+      const grabbed = lastCapture();
+      if (grabbed && grabbed.dataUrl.startsWith('data:image/png')) {
+        const img = await loadImage(grabbed.dataUrl);
+        const out = document.createElement('canvas');
+        out.width = Math.max(1, grabbed.width);
+        out.height = Math.max(1, grabbed.height);
+        const ctx = out.getContext('2d');
+        if (!ctx) throw new Error('无法创建导出画布上下文');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, out.width, out.height);
+        ctx.drawImage(img, 0, 0, out.width, out.height);
+        return { dataUrl: out.toDataURL('image/png'), width: out.width, height: out.height };
+      }
     }
+    throw new Error('未找到可导出的画布容器');
   }
 
-  if (!containerEl) {
-    throw new Error('未找到可导出的画布容器');
+  // Trigger a fresh synchronous WebGL frame capture for every mounted Scene3D canvas
+  const webglByElement = new Map<HTMLCanvasElement, HTMLImageElement>();
+  const webglFallbackList: Array<{ width: number; height: number; img: HTMLImageElement }> = [];
+  for (const fn of activeWebGLCapturers) {
+    const grabbed = fn();
+    if (grabbed && grabbed.dataUrl.startsWith('data:image/png')) {
+      const img = await loadImage(grabbed.dataUrl);
+      if (grabbed.domElement) {
+        webglByElement.set(grabbed.domElement, img);
+      } else {
+        webglFallbackList.push({ width: grabbed.width, height: grabbed.height, img });
+      }
+    }
   }
 
   const canvases = Array.from(containerEl.querySelectorAll('canvas')).filter((el) => {
     const r = el.getBoundingClientRect();
     return r.width > 8 && r.height > 8 && el.width > 0 && el.height > 0;
   });
+
+  // If no canvases found inside container (unlikely), fallback to last captured WebGL frame
   if (canvases.length === 0) {
+    const first = webglByElement.values().next().value ?? webglFallbackList[0]?.img;
+    if (first) {
+      const out = document.createElement('canvas');
+      out.width = Math.max(1, first.naturalWidth || first.width);
+      out.height = Math.max(1, first.naturalHeight || first.height);
+      const ctx = out.getContext('2d');
+      if (!ctx) throw new Error('无法创建导出画布上下文');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.drawImage(first, 0, 0, out.width, out.height);
+      return { dataUrl: out.toDataURL('image/png'), width: out.width, height: out.height };
+    }
     throw new Error('当前页面没有可导出的画布');
+  }
+
+  // Single pure-3D canvas fast path preserves full native WebGL buffer resolution
+  if (canvases.length === 1 && webglByElement.has(canvases[0])) {
+    const img = webglByElement.get(canvases[0])!;
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, canvases[0].width);
+    out.height = Math.max(1, canvases[0].height);
+    const ctx = out.getContext('2d');
+    if (!ctx) throw new Error('无法创建导出画布上下文');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.drawImage(img, 0, 0, out.width, out.height);
+    return { dataUrl: out.toDataURL('image/png'), width: out.width, height: out.height };
   }
 
   const rects = canvases.map((c) => c.getBoundingClientRect());
@@ -101,7 +148,12 @@ export async function captureStageAsPngDataUrl(
     const dy = Math.round((r.top - minY) * dpr);
     const dw = Math.round(r.width * dpr);
     const dh = Math.round(r.height * dpr);
-    ctx.drawImage(src, 0, 0, src.width, src.height, dx, dy, dw, dh);
+    const glImg = webglByElement.get(src);
+    if (glImg) {
+      ctx.drawImage(glImg, 0, 0, glImg.naturalWidth || glImg.width, glImg.naturalHeight || glImg.height, dx, dy, dw, dh);
+    } else {
+      ctx.drawImage(src, 0, 0, src.width, src.height, dx, dy, dw, dh);
+    }
   }
 
   // Subtle divider lines between multi-canvas panes

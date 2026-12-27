@@ -3,6 +3,7 @@ import { Move, MousePointerClick, Pause, Play, RotateCcw, StepForward } from 'lu
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { NumericMathInput } from '../components/NumericMathInput';
 import { useTheme } from '../context/ThemeContext';
 import { Canvas2D, type Canvas2DPointerContext } from '../engines/canvas2d/Canvas2D';
 import {
@@ -32,23 +33,11 @@ const DEFAULT_VIEWPORT: Viewport2D = {
   scaleY: 74,
 };
 
-function matrixToDraft(m: Matrix2): string[][] {
-  return m.map((row) => row.map((v) => String(Object.is(v, -0) ? 0 : v)));
-}
-
 function cloneMatrix2(m: Matrix2): Matrix2 {
   return [
     [m[0][0], m[0][1]],
     [m[1][0], m[1][1]],
   ];
-}
-
-function isCommitCandidate(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (trimmed === '' || trimmed === '-' || trimmed === '+' || trimmed === '.' || trimmed === '-.') {
-    return false;
-  }
-  return Number.isFinite(Number(trimmed));
 }
 
 function drawSafeVector(
@@ -75,9 +64,6 @@ export default function EigenPowerLab() {
   const { isDark } = useTheme();
   const [matrix, setMatrix] = useState<Matrix2>(() =>
     cloneMatrix2(EIGEN_PRESETS[0].matrix),
-  );
-  const [draft, setDraft] = useState<string[][]>(() =>
-    matrixToDraft(EIGEN_PRESETS[0].matrix),
   );
   const [v0, setV0] = useState<{ x: number; y: number }>(EIGEN_PRESETS[0].defaultV0);
   const [stepK, setStepK] = useState<number>(4);
@@ -225,36 +211,16 @@ export default function EigenPowerLab() {
     setStepK(4);
     const p = EIGEN_PRESETS[0];
     setMatrix(cloneMatrix2(p.matrix));
-    setDraft(matrixToDraft(p.matrix));
     setV0(p.defaultV0);
     handleViewportChange(DEFAULT_VIEWPORT);
   }, [handleViewportChange]);
 
-  const handleCellChange = (r: number, c: number, raw: string) => {
-    setDraft((prev) =>
-      prev.map((row, ri) => row.map((cell, ci) => (ri === r && ci === c ? raw : cell))),
-    );
-    if (isCommitCandidate(raw)) {
-      const val = Number(raw.trim());
-      setMatrix((prev) => {
-        const next = cloneMatrix2(prev);
-        next[r][c] = Object.is(val, -0) ? 0 : val;
-        return next;
-      });
-    }
-  };
-
-  const handleCellBlur = (r: number, c: number) => {
-    setDraft((prev) =>
-      prev.map((row, ri) =>
-        row.map((cell, ci) => {
-          if (ri !== r || ci !== c) return cell;
-          if (!isCommitCandidate(cell)) return String(matrix[r][c]);
-          const val = Number(cell.trim());
-          return String(Object.is(val, -0) ? 0 : val);
-        }),
-      ),
-    );
+  const handleCellCommit = (r: number, c: number, val: number) => {
+    setMatrix((prev) => {
+      const next = cloneMatrix2(prev);
+      next[r][c] = Object.is(val, -0) ? 0 : val;
+      return next;
+    });
   };
 
   const previewMatrix = useMemo(
@@ -556,17 +522,16 @@ export default function EigenPowerLab() {
               矩阵 A (2×2) · 画布点击或拖动端点可改 v<sub>0</sub>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
-              {draft.map((row, r) =>
+              {matrix.map((row, r) =>
                 row.map((val, c) => (
-                  <input
+                  <NumericMathInput
                     key={`eig-${r}-${c}`}
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={`矩阵第 ${r + 1} 行第 ${c + 1} 列`}
                     value={val}
-                    onChange={(e) => handleCellChange(r, c, e.target.value)}
-                    onBlur={() => handleCellBlur(r, c)}
-                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5 text-center font-mono text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--accent)] focus:outline-none"
+                    maxDecimals={3}
+                    compact
+                    ariaLabel={`矩阵第 ${r + 1} 行第 ${c + 1} 列`}
+                    onCommit={(nextVal) => handleCellCommit(r, c, nextVal)}
+                    inputClassName="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5 text-center font-mono text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
                   />
                 )),
               )}
@@ -587,7 +552,6 @@ export default function EigenPowerLab() {
                     setPreviewT(0);
                     setStepK(4);
                     setMatrix(cloneMatrix2(preset.matrix));
-                    setDraft(matrixToDraft(preset.matrix));
                     setV0(preset.defaultV0);
                   }}
                   className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5 text-left text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)]/40 hover:bg-[var(--accent-soft)] hover:text-[var(--accent-text)]"
@@ -608,6 +572,8 @@ export default function EigenPowerLab() {
             step={1}
             valueLabel={`${clampedK} / ${Math.max(0, steps.length - 1)}`}
             accentColor="#d97706"
+            onEditStart={() => setAutoIter(false)}
+            formatPreview={(v) => `第 ${v} / ${Math.max(0, steps.length - 1)} 步`}
             onChange={(v) => {
               setAutoIter(false);
               setStepK(Math.round(v));
@@ -655,6 +621,7 @@ export default function EigenPowerLab() {
             step={0.01}
             valueLabel={previewT.toFixed(2)}
             accentColor="#7c3aed"
+            onEditStart={() => setPreviewPlaying(false)}
             onChange={(v) => {
               setPreviewPlaying(false);
               setPreviewT(v);

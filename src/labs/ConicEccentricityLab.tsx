@@ -954,7 +954,7 @@ export default function ConicEccentricityLab() {
               ))}
             </div>
             <SliderControl id="conic-p" label="半通径参数" symbol="p = ed" value={semiLatus} min={0.8} max={3.0} step={0.05} valueLabel={semiLatus.toFixed(2)} accentColor="#d97706" onChange={setSemiLatus} />
-            <SliderControl id="conic-theta" label="验证动点极角" symbol="θ" value={pointAngle} min={-Math.PI} max={Math.PI} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(pointAngle)} editValue={radToDeg(pointAngle)} editMin={-180} editMax={180} editDecimals={0} onCommitEdit={(deg) => { setPlaying(false); setPointAngle(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setPointAngle(Math.max(-Math.PI, Math.min(Math.PI, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(pointAngle, { degDecimals: 0 })} className="text-[11px]" />} accentColor="#059669" minLabel="-π" maxLabel="π" onChange={(v) => { setPlaying(false); setPointAngle(v); }} />
+            <SliderControl id="conic-theta" label="验证动点极角" symbol="θ" value={pointAngle} min={-Math.PI} max={Math.PI} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(pointAngle)} editValue={radToDeg(pointAngle)} editMin={-180} editMax={180} editDecimals={0} onEditStart={() => setPlaying(false)} onCommitEdit={(deg) => { setPlaying(false); setPointAngle(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setPointAngle(Math.max(-Math.PI, Math.min(Math.PI, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(pointAngle, { degDecimals: 0 })} className="text-[11px]" />} accentColor="#059669" minLabel="-π" maxLabel="π" onChange={(v) => { setPlaying(false); setPointAngle(v); }} />
             <div className="space-y-1.5 pt-1 text-xs text-[var(--text-secondary)]">
               <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={showDirectrix} onChange={(e) => setShowDirectrix(e.target.checked)} className="accent-[var(--accent)]" /> 显示准线 <span className="font-mono text-[11px] text-[var(--text-muted)]">x = -p/e</span></label>
               <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={showAsymptotes} onChange={(e) => setShowAsymptotes(e.target.checked)} className="accent-[var(--accent)]" /> 显示双曲线渐近线</label>
@@ -1053,7 +1053,7 @@ export default function ConicEccentricityLab() {
 
             {tab === 'focal_triangle' && (
               <>
-                <SliderControl id="cw-ft" label="动点参数角" symbol="φ" value={ftAngle} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(ftAngle)} editValue={radToDeg(ftAngle)} editMin={0} editMax={360} editDecimals={0} onCommitEdit={(deg) => { setPlaying(false); setFtAngle(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setFtAngle(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(ftAngle, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setFtAngle(v); }} />
+                <SliderControl id="cw-ft" label="动点参数角" symbol="φ" value={ftAngle} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(ftAngle)} editValue={radToDeg(ftAngle)} editMin={0} editMax={360} editDecimals={0} onEditStart={() => setPlaying(false)} onCommitEdit={(deg) => { setPlaying(false); setFtAngle(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setFtAngle(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(ftAngle, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setFtAngle(v); }} />
                 {focalTri.kind === 'ellipse' && (
                   <button type="button" onClick={() => { setPlaying(false); setFtAngle(Math.PI / 2); }} className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]">
                     一键跳转短轴顶点（最大张角 ∠F<sub>1</sub>PF<sub>2</sub>）
@@ -1098,7 +1098,7 @@ export default function ConicEccentricityLab() {
                   <button type="button" onClick={enterPolarMode} className={`rounded-lg border py-1 text-xs font-medium ${opMode === 'polar' ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]' : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]'}`}>极点与极线</button>
                 </div>
                 {opMode === 'optics' ? (
-                  <SliderControl id="cw-op" label="反射点参数角" symbol="φ" value={opAngle} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(opAngle)} editValue={radToDeg(opAngle)} editMin={0} editMax={360} editDecimals={0} onCommitEdit={(deg) => { setPlaying(false); setOpAngle(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setOpAngle(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(opAngle, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setOpAngle(v); }} />
+                  <SliderControl id="cw-op" label="反射点参数角" symbol="φ" value={opAngle} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(opAngle)} editValue={radToDeg(opAngle)} editMin={0} editMax={360} editDecimals={0} onEditStart={() => setPlaying(false)} onCommitEdit={(deg) => { setPlaying(false); setOpAngle(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setOpAngle(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(opAngle, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setOpAngle(v); }} />
                 ) : (
                   <>
                     <div className="grid grid-cols-2 gap-1.5">
@@ -1129,7 +1129,7 @@ export default function ConicEccentricityLab() {
                           valueExtra={isExactRadicalOrFraction(slideLineX) ? <MathFormula latex={`x_0 = ${formatExactLatex(slideLineX)}`} className="text-[11px]" /> : undefined}
                           onChange={setSlideLineX}
                         />
-                        <SliderControl id="cw-sly" label="极点纵坐标" symbol="y₀" value={slideY} min={-3.2} max={3.2} step={0.1} valueLabel={slideY.toFixed(2)} onChange={(v) => { setPlaying(false); setSlideY(v); }} />
+                        <SliderControl id="cw-sly" label="极点纵坐标" symbol="y₀" value={slideY} min={-3.2} max={3.2} step={0.1} valueLabel={slideY.toFixed(2)} onEditStart={() => setPlaying(false)} onChange={(v) => { setPlaying(false); setSlideY(v); }} />
                         <button
                           type="button"
                           onClick={() => setSlideLineX(directrixXStd)}
@@ -1191,7 +1191,7 @@ export default function ConicEccentricityLab() {
 
             {tab === 'monge_circle' && (
               <>
-                <SliderControl id="cw-mg" label="切线法向角" symbol="θ" value={mgAngle} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(mgAngle)} editValue={radToDeg(mgAngle)} editMin={0} editMax={360} editDecimals={0} onCommitEdit={(deg) => { setPlaying(false); setMgAngle(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setMgAngle(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(mgAngle, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setMgAngle(v); }} />
+                <SliderControl id="cw-mg" label="切线法向角" symbol="θ" value={mgAngle} min={0} max={Math.PI * 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(mgAngle)} editValue={radToDeg(mgAngle)} editMin={0} editMax={360} editDecimals={0} onEditStart={() => setPlaying(false)} onCommitEdit={(deg) => { setPlaying(false); setMgAngle(degToRad(deg)); }} onCommitPiRad={(rad) => { setPlaying(false); setMgAngle(Math.max(0, Math.min(Math.PI * 2, rad))); }} valueExtra={<MathFormula latex={formatDegAndRadLatex(mgAngle, { degDecimals: 0 })} className="text-[11px]" />} onChange={(v) => { setPlaying(false); setMgAngle(v); }} />
                 <div className="flex items-center justify-between text-xs">
                   <label className="flex cursor-pointer items-center gap-1.5"><input type="checkbox" checked={mgShowTrace} onChange={(e) => setMgShowTrace(e.target.checked)} className="accent-[var(--accent)]" /> 轨迹留痕</label>
                   <button type="button" onClick={() => setMgTrace(createEmptyTrace())} className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"><Trash2 className="h-3 w-3" /> 清空</button>

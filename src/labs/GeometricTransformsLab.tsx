@@ -397,7 +397,7 @@ export default function GeometricTransformsLab() {
                 </button>
               ))}
             </div>
-            <SliderControl id="gt-prog" label="变换进度" symbol="t" value={progress} min={0} max={1} step={0.01} valueLabel={`${(progress * 100).toFixed(0)}%`} onChange={(v) => { setPlaying(false); setProgress(v); }} />
+            <SliderControl id="gt-prog" label="变换进度" symbol="t" value={progress} min={0} max={1} step={0.01} valueLabel={`${(progress * 100).toFixed(0)}%`} onEditStart={() => setPlaying(false)} onChange={(v) => { setPlaying(false); setProgress(v); }} />
             {tKind === 'translate' && (
               <>
                 <SliderControl id="gt-dx" label="水平平移" symbol="Δx" value={dx} min={-4} max={4} step={0.1} valueLabel={dx.toFixed(1)} onChange={setDx} />
@@ -428,13 +428,13 @@ export default function GeometricTransformsLab() {
                 <SliderControl id="hih-spread" label="夹角张开" symbol="β" value={hihSpread} min={Math.PI / 12} max={Math.PI} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(hihSpread)} editValue={radToDeg(hihSpread)} editMin={15} editMax={180} editDecimals={0} onCommitEdit={(deg) => setHihSpread(degToRad(deg))} onCommitPiRad={setHihSpread} valueExtra={<MathFormula latex={formatDegAndRadLatex(hihSpread, { degDecimals: 0 })} className="text-[11px]" />} onChange={setHihSpread} />
                 <SliderControl id="hih-apex" label="公共顶角" symbol="α" value={hihApex} min={Math.PI / 6} max={Math.PI / 2} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(hihApex)} editValue={radToDeg(hihApex)} editMin={30} editMax={90} editDecimals={0} onCommitEdit={(deg) => setHihApex(degToRad(deg))} onCommitPiRad={setHihApex} valueExtra={<MathFormula latex={formatDegAndRadLatex(hihApex, { degDecimals: 0 })} className="text-[11px]" />} onChange={setHihApex} />
                 <SliderControl id="hih-k" label="相似比" symbol="k" value={hihSimK} min={0.6} max={1.6} step={0.05} valueLabel={hihSimK.toFixed(2)} onChange={setHihSimK} />
-                <SliderControl id="hih-anim" label="旋转重合进度" value={modelAnim} min={0} max={1} step={0.01} valueLabel={`${(modelAnim * 100).toFixed(0)}%`} onChange={(v) => { setPlaying(false); setModelAnim(v); }} />
+                <SliderControl id="hih-anim" label="旋转重合进度" value={modelAnim} min={0} max={1} step={0.01} valueLabel={`${(modelAnim * 100).toFixed(0)}%`} onEditStart={() => setPlaying(false)} onChange={(v) => { setPlaying(false); setModelAnim(v); }} />
               </>
             )}
             {modelKind === 'half_angle' && (
               <>
                 <SliderControl id="ha-theta" label="∠BAE 倾角" symbol="θ" value={haTheta} min={Math.PI / 36} max={(40 * Math.PI) / 180} step={Math.PI / 36} snapStep={Math.PI / 36} valueLabel={formatDegBadgeLabel(haTheta)} editValue={radToDeg(haTheta)} editMin={5} editMax={40} editDecimals={0} onCommitEdit={(deg) => setHaTheta(degToRad(deg))} onCommitPiRad={setHaTheta} valueExtra={<MathFormula latex={formatDegAndRadLatex(haTheta, { degDecimals: 0 })} className="text-[11px]" />} onChange={setHaTheta} />
-                <SliderControl id="ha-anim" label="△ADF 旋转拼接进度" value={modelAnim} min={0} max={1} step={0.01} valueLabel={`${(modelAnim * 100).toFixed(0)}%`} onChange={(v) => { setPlaying(false); setModelAnim(v); }} />
+                <SliderControl id="ha-anim" label="△ADF 旋转拼接进度" value={modelAnim} min={0} max={1} step={0.01} valueLabel={`${(modelAnim * 100).toFixed(0)}%`} onEditStart={() => setPlaying(false)} onChange={(v) => { setPlaying(false); setModelAnim(v); }} />
               </>
             )}
             {modelKind === 'k_shape' && (

@@ -4,6 +4,7 @@ import { RotateCcw } from 'lucide-react';
 import { LabLayout } from '../components/LabLayout';
 import { MathFormula } from '../components/MathFormula';
 import { SliderControl } from '../components/SliderControl';
+import { NumericMathInput } from '../components/NumericMathInput';
 import { useTheme } from '../context/ThemeContext';
 import { Scene3D, type Scene3DContext } from '../engines/scene3d/Scene3D';
 import { disposeObject3D } from '../engines/scene3d/dispose';
@@ -19,24 +20,12 @@ import {
 const PLANE_COLORS_LIGHT = [0x2563eb, 0x059669, 0xd97706];
 const PLANE_COLORS_DARK = [0x60a5fa, 0x34d399, 0xfbbf24];
 
-function matrixToDraft(m: Matrix3): string[][] {
-  return m.map((row) => row.map((v) => String(Object.is(v, -0) ? 0 : v)));
-}
-
 function cloneMatrix3(m: Matrix3): Matrix3 {
   return [
     [m[0][0], m[0][1], m[0][2]],
     [m[1][0], m[1][1], m[1][2]],
     [m[2][0], m[2][1], m[2][2]],
   ];
-}
-
-function isCommitCandidate(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (trimmed === '' || trimmed === '-' || trimmed === '+' || trimmed === '.' || trimmed === '-.') {
-    return false;
-  }
-  return Number.isFinite(Number(trimmed));
 }
 
 function toThree(x: number, y: number, z: number): THREE.Vector3 {
@@ -291,9 +280,6 @@ export default function NullspaceSystemLab() {
   const [matrix, setMatrix] = useState<Matrix3>(() =>
     cloneMatrix3(HOMOGENEOUS_PRESETS[1].matrix),
   );
-  const [draft, setDraft] = useState<string[][]>(() =>
-    matrixToDraft(HOMOGENEOUS_PRESETS[1].matrix),
-  );
   const [coeffs, setCoeffs] = useState<[number, number, number]>([1.2, 0.8, 0.6]);
 
   const sceneCtxRef = useRef<Scene3DContext | null>(null);
@@ -333,37 +319,17 @@ export default function NullspaceSystemLab() {
     ctx.userRoot.add(nextGroup);
   }, [solution, coeffs, combined, isDark]);
 
-  const handleCellChange = (r: number, c: number, raw: string) => {
-    setDraft((prev) =>
-      prev.map((row, ri) => row.map((cell, ci) => (ri === r && ci === c ? raw : cell))),
-    );
-    if (isCommitCandidate(raw)) {
-      const val = Number(raw.trim());
-      setMatrix((prev) => {
-        const next = cloneMatrix3(prev);
-        next[r][c] = Object.is(val, -0) ? 0 : val;
-        return next;
-      });
-    }
-  };
-
-  const handleCellBlur = (r: number, c: number) => {
-    setDraft((prev) =>
-      prev.map((row, ri) =>
-        row.map((cell, ci) => {
-          if (ri !== r || ci !== c) return cell;
-          if (!isCommitCandidate(cell)) return String(matrix[r][c]);
-          const val = Number(cell.trim());
-          return String(Object.is(val, -0) ? 0 : val);
-        }),
-      ),
-    );
+  const handleCellCommit = (r: number, c: number, val: number) => {
+    setMatrix((prev) => {
+      const next = cloneMatrix3(prev);
+      next[r][c] = Object.is(val, -0) ? 0 : val;
+      return next;
+    });
   };
 
   const handleReset = () => {
     const preset = HOMOGENEOUS_PRESETS[1];
     setMatrix(cloneMatrix3(preset.matrix));
-    setDraft(matrixToDraft(preset.matrix));
     setCoeffs([1.2, 0.8, 0.6]);
   };
 
@@ -396,17 +362,16 @@ export default function NullspaceSystemLab() {
               系数矩阵 A (3×3) · 每行对应一个过原点平面
             </div>
             <div className="grid grid-cols-3 gap-1.5">
-              {draft.map((row, r) =>
+              {matrix.map((row, r) =>
                 row.map((val, c) => (
-                  <input
+                  <NumericMathInput
                     key={`ns-${r}-${c}`}
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={`系数矩阵第 ${r + 1} 行第 ${c + 1} 列`}
                     value={val}
-                    onChange={(e) => handleCellChange(r, c, e.target.value)}
-                    onBlur={() => handleCellBlur(r, c)}
-                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5 text-center font-mono text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--accent)] focus:outline-none"
+                    maxDecimals={3}
+                    compact
+                    ariaLabel={`系数矩阵第 ${r + 1} 行第 ${c + 1} 列`}
+                    onCommit={(nextVal) => handleCellCommit(r, c, nextVal)}
+                    inputClassName="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5 text-center font-mono text-xs text-[var(--text-primary)] tabular-nums focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
                   />
                 )),
               )}
@@ -423,7 +388,6 @@ export default function NullspaceSystemLab() {
                   title={preset.description}
                   onClick={() => {
                     setMatrix(cloneMatrix3(preset.matrix));
-                    setDraft(matrixToDraft(preset.matrix));
                   }}
                   className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5 text-left text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)]/40 hover:bg-[var(--accent-soft)] hover:text-[var(--accent-text)]"
                 >

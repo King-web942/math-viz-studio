@@ -13,6 +13,8 @@ export interface SpriteCanvasMetrics {
 export interface PillLabelOptions {
   /** World-space height of the sprite (width is strictly derived from canvas aspect ratio). */
   worldHeight?: number;
+  /** Tighter ~28% smaller padding/size preset for short angle & marker pills (e.g. θ, 投影). */
+  compact?: boolean;
   /** Internal canvas font size in px (default 52 for crisp retina rendering). */
   fontPx?: number;
   textColor?: string;
@@ -120,13 +122,14 @@ export function create3DPillLabelSprite(
   text: string,
   options: PillLabelOptions = {},
 ): THREE.Sprite {
-  const fontPx = options.fontPx ?? 52;
+  const isCompact = Boolean(options.compact);
+  const fontPx = options.fontPx ?? (isCompact ? 48 : 52);
   const weight = options.fontWeight ?? 700;
   const font = `${weight} ${fontPx}px ${LABEL_SPRITE_FONT_STACK}`;
-  const padX = options.paddingX ?? 22;
-  const padY = options.paddingY ?? 12;
-  const worldHeight = options.worldHeight ?? 0.36;
-  const borderWidth = options.borderWidth ?? 4;
+  const padX = options.paddingX ?? (isCompact ? 14 : 22);
+  const padY = options.paddingY ?? (isCompact ? 7 : 12);
+  const worldHeight = options.worldHeight ?? (isCompact ? 0.24 : 0.36);
+  const borderWidth = options.borderWidth ?? (isCompact ? 3 : 4);
 
   const textWidthPx = measureTextWidth(text, font);
   const metrics = computeSpriteCanvasMetrics(
